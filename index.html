@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1c1610">
+<title>Urbs Nova</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!--APP-->
+<canvas id="game"></canvas>
+
+<header id="top">
+  <div class="brand">Urbs Nova</div>
+  <div class="stats">
+    <div class="stat money" data-ic="💰"><span class="lbl">Trésor</span><b id="st-money">0</b><span class="u">Dn</span></div>
+    <div class="stat" data-ic="👥"><span class="lbl">Population</span><b id="st-pop">0</b></div>
+    <div class="stat" data-ic="⚒️"><span class="lbl">Emplois pourvus</span><b id="st-work">0</b></div>
+    <div class="stat opt" data-ic="🌾"><span class="lbl">Blé en grenier</span><b id="st-wheat">0</b></div>
+    <div class="stat date"><span class="lbl">Date</span><b id="st-date">Janvier, An 1</b><span class="prog"><i id="month-prog"></i></span></div>
+  </div>
+  <div class="group" role="group" aria-label="Vitesse">
+    <button data-speed="0" title="Pause (Espace)">❚❚</button>
+    <button data-speed="1" title="Vitesse normale">▶</button>
+    <button data-speed="2" title="Vitesse ×2">▶▶</button>
+    <button data-speed="4" title="Vitesse ×4">▶▶▶</button>
+  </div>
+  <div class="group" role="group" aria-label="Calques">
+    <button data-overlay="water" title="Calque de l’eau (1)">💧</button>
+    <button data-overlay="fire" title="Risque d’incendie (2)">🔥</button>
+    <button data-overlay="damage" title="Usure des bâtiments (3)">🔧</button>
+  </div>
+  <div class="group game" role="group" aria-label="Partie">
+    <button id="btn-save" title="Sauvegarder"><span class="i">💾</span><span class="t">Sauver</span></button>
+    <button id="btn-load" title="Charger la sauvegarde"><span class="i">📂</span><span class="t">Charger</span></button>
+    <button id="btn-new" title="Nouvelle partie"><span class="i">✚</span><span class="t">Nouvelle</span></button>
+    <button id="btn-help" title="Aide">?</button>
+  </div>
+</header>
+
+<aside id="build-wrap">
+  <button id="build-toggle" title="Afficher / masquer">Construire</button>
+  <div id="build"></div>
+</aside>
+
+<div id="touch-ctl">
+  <button data-rot="-1" aria-label="Pivoter à gauche">⟲</button>
+  <button data-rot="1" aria-label="Pivoter à droite">⟳</button>
+  <button id="btn-cancel" aria-label="Annuler l’outil">✕</button>
+</div>
+
+<aside id="info" hidden></aside>
+<div id="minimap-wrap"><canvas id="minimap" width="192" height="192"></canvas></div>
+<div id="messages" aria-live="polite"></div>
+<div id="tip" hidden></div>
+<div id="portrait">Tournez le téléphone à l’horizontale pour jouer.</div>
+
+<div id="scrim" hidden></div>
+<div class="modal" id="modal-help" hidden>
+  <h2>Gouverneur, bienvenue</h2>
+  <p>Fondez une cité romaine prospère. Les colons arrivent par l’<b>arche d’entrée</b>, à l’ouest de la carte, et ne se déplacent que sur les routes.</p>
+  <ol>
+    <li>Tracez une <b>route</b> depuis l’arche, puis posez des <b>logements</b> le long de la route.</li>
+    <li>Un <b>puits</b> apporte l’eau : les tentes s’agrandissent.</li>
+    <li><b>Ferme → grenier → marché</b> : la nourriture transforme les tentes en cabanes.</li>
+    <li>Temple, fontaine (avec réservoir), théâtre et jardins font monter les maisons jusqu’à la Domus.</li>
+    <li>Une <b>préfecture</b> et un <b>poste d’ingénieurs</b> préviennent incendies et effondrements.</li>
+    <li>Un <b>forum</b> enregistre les maisons pour lever l’impôt. Les travailleurs reçoivent un salaire chaque mois.</li>
+  </ol>
+  <div class="keys mouse-only">
+    <span><kbd>Clic gauche</kbd> construire / inspecter</span>
+    <span><kbd>Clic droit</kbd> glisser : déplacer · clic : annuler</span>
+    <span><kbd>Molette</kbd> zoom</span>
+    <span><kbd>Z Q S D</kbd> / flèches : déplacer</span>
+    <span><kbd>A</kbd> <kbd>E</kbd> pivoter la vue</span>
+    <span><kbd>Espace</kbd> pause</span>
+    <span><kbd>R</kbd> route · <kbd>L</kbd> logement · <kbd>X</kbd> dégager</span>
+    <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> calques</span>
+  </div>
+  <div class="keys touch-only">
+    <span><b>1 doigt</b> : déplacer la vue, toucher un bâtiment pour l’inspecter</span>
+    <span><b>2 doigts</b> : pincer pour zoomer</span>
+    <span><b>Avec un outil</b> : glisser pour tracer, relâcher pour construire</span>
+    <span><b>⟲ ⟳</b> pivoter · <b>✕</b> annuler l’outil</span>
+  </div>
+  <button class="primary" data-close>Fonder la cité</button>
+</div>
+<div class="modal" id="modal-confirm" hidden>
+  <h2>Nouvelle partie ?</h2>
+  <p>La cité actuelle sera perdue si elle n’a pas été sauvegardée. Une nouvelle carte sera générée.</p>
+  <div class="actions"><button data-close>Annuler</button><button class="primary" id="confirm-yes">Fonder une nouvelle cité</button></div>
+</div>
+<!--/APP-->
+<script src="js/lib/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/config.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

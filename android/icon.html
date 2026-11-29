@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:transparent">
+<canvas id="c" width="512" height="512"></canvas>
+<script>
+// Icône : fronton de temple doré sur fond terre cuite
+const c = document.getElementById('c'), g = c.getContext('2d'), S = 512;
+const r = 112;
+g.beginPath(); g.roundRect(0, 0, S, S, r); g.clip();
+const bg = g.createLinearGradient(0, 0, 0, S); bg.addColorStop(0, '#c4623a'); bg.addColorStop(1, '#6e2a16');
+g.fillStyle = bg; g.fillRect(0, 0, S, S);
+const sun = g.createRadialGradient(256, 210, 10, 256, 210, 260); sun.addColorStop(0, 'rgba(255,214,150,.45)'); sun.addColorStop(1, 'rgba(255,214,150,0)');
+g.fillStyle = sun; g.fillRect(0, 0, S, S);
+const gold = g.createLinearGradient(0, 110, 0, 420); gold.addColorStop(0, '#fbe6b0'); gold.addColorStop(1, '#d9b26a');
+g.fillStyle = gold;
+g.beginPath(); g.moveTo(96, 196); g.lineTo(256, 108); g.lineTo(416, 196); g.closePath(); g.fill();       // fronton
+g.fillRect(90, 204, 332, 24);                                                                       // architrave
+for (let i = 0; i < 5; i++) g.fillRect(112 + i * 64, 240, 32, 136);                                // colonnes
+g.fillRect(84, 384, 344, 20); g.fillRect(66, 410, 380, 22);                                        // marches
+g.fillStyle = '#8c3a1e'; g.beginPath(); g.moveTo(150, 186); g.lineTo(256, 128); g.lineTo(362, 186); g.closePath(); g.fill();
+</script></body></html>
