@@ -172,7 +172,7 @@ R.setFP = function (on) {
     R.scene.fog = R.fogFP;
   } else {
     R.target.set(f.x, 0, f.z);
-    R.azim = R.azimGoal = Math.round(f.yaw / (Math.PI / 2)) * (Math.PI / 2);
+    R.azim = R.azimGoal = Math.round((f.yaw - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; // vue en diagonale
     R.scene.fog = null;
   }
   R.outer.visible = on;
