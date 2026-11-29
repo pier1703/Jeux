@@ -42,17 +42,24 @@ salaires versés, nourriture consommée. La partie est sauvegardée automatiquem
 ## Application Android
 
 Le dossier `android/` contient une coquille Android (WebView plein écran, paysage) qui embarque le jeu.
-Elle se construit sans le SDK Android : `build_apk.py` encode lui-même le manifeste binaire et la
-table de ressources, et utilise trois outils Java de Maven Central (classpath Android de Robolectric,
-`dx`, `apksig`).
+L'APK est construit automatiquement par GitHub Actions (`.github/workflows/android.yml`) à chaque
+modification du jeu, avec le SDK Android des serveurs GitHub.
 
-```sh
-# Prérequis : JDK 17+, Python 3, curl
-android/build.sh          # produit android/build/UrbsNova.apk
-```
+- **Télécharger** : release `apk-latest` du dépôt (fichier `UrbsNova.apk`), ou artefact `UrbsNova-apk`
+  dans l'onglet Actions.
+- **Installer** : ouvrir l'APK sur le téléphone et autoriser l'installation depuis cette source.
+- **Clé de signature stable** (recommandé) : sans elle, chaque build est signé avec une clé différente
+  et il faut désinstaller l'ancienne version avant d'installer la nouvelle. Créez une fois une clé :
 
-Installation sur le téléphone : copier l'APK, l'ouvrir et autoriser l'installation depuis cette source.
-Pour une signature stable entre versions, conservez `android/deps/urbsnova.p12` (créé au premier build).
+  ```sh
+  keytool -genkeypair -keystore urbsnova.p12 -storetype PKCS12 -alias urbsnova \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Urbs Nova"
+  base64 -w0 urbsnova.p12
+  ```
+
+  puis ajoutez deux secrets dans *Settings → Secrets and variables → Actions* :
+  `ANDROID_KEYSTORE_B64` (le texte base64) et `ANDROID_KEYSTORE_PASS` (le mot de passe).
+- **Construire en local** : `android/build.sh` avec `ANDROID_HOME` défini et un JDK 17+.
 
 ## Structure
 
