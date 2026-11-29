@@ -18,7 +18,7 @@
   let seen = resumed;
   try { seen = seen || localStorage.getItem('urbsnova-help') === '1'; localStorage.setItem('urbsnova-help', '1'); } catch (e) { /* stockage indisponible */ }
   if (!seen) UI.modal('help');
-  if (resumed) { UI.pushMsg('Partie reprise là où vous l’aviez laissée.', 'good'); R.focus(W.entry.x + 10, W.entry.z); }
+  if (resumed) { UI.updateUndo(); UI.pushMsg('Partie reprise là où vous l’aviez laissée.', 'good'); R.focus(W.entry.x + 10, W.entry.z); }
   else UI.pushMsg('Tracez une route depuis l’arche d’entrée, à l’ouest, puis posez des logements.', 'info', { x: W.entry.x, z: W.entry.z });
 
   let last = performance.now(), acc1 = 0, acc2 = 0;

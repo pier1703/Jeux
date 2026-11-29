@@ -4,7 +4,9 @@ const R = {
   ready: false, fr: 12, target: new THREE.Vector3(N / 2, 0, N / 2), azim: Math.PI / 4, azimGoal: Math.PI / 4,
   elev: 0.66, zoom: 1.4, zoomGoal: 1.4, bld: new Map(), walkers: new Map(), fires: new Map(),
   overlay: null, treesDirty: false, time: 0, static: [],
+  fp: { on: false, x: 0, z: 0, yaw: 0, yawGoal: 0, pitch: -0.18, bob: 0, eye: 0.26 },
 };
+R.activeCam = () => (R.fp.on ? R.fp.cam : R.cam);
 
 R.init = function () {
   const canvas = document.getElementById('game');
@@ -70,6 +72,17 @@ R.init = function () {
   R.flameGeo = new THREE.ConeGeometry(0.14, 0.5, 6); R.flameGeo.translate(0, 0.25, 0);
   R.smokeGeo = new THREE.SphereGeometry(0.18, 8, 6);
 
+  // Vue à la première personne
+  R.fp.cam = new THREE.PerspectiveCamera(66, 1, 0.02, 140);
+  R.fogFP = new THREE.Fog(0xd9dccd, 9, 36);
+  const og = new THREE.PlaneGeometry(1, 1); og.rotateX(-Math.PI / 2);
+  R.outer = new THREE.Group();
+  const om = new THREE.MeshStandardMaterial({ color: 0x8a9c45, roughness: 1 });
+  for (const [x, z, w, d] of [[N / 2, -60, N + 240, 120], [N / 2, N + 60, N + 240, 120], [-60, N / 2, 120, N], [N + 60, N / 2, 120, N]]) {
+    const m = new THREE.Mesh(og, om); m.position.set(x, 0, z); m.scale.set(w, 1, d); m.receiveShadow = true; R.outer.add(m);
+  }
+  R.outer.visible = false; R.scene.add(R.outer);
+
   R.ready = true;
   R.rebuildStatic();
   R.rebuildTrees();
@@ -82,6 +95,7 @@ R.resize = function () {
   const c = R.renderer.domElement, w = c.clientWidth, h = c.clientHeight;
   R.renderer.setSize(w, h, false);
   R.aspect = w / Math.max(1, h);
+  if (R.fp.cam) { R.fp.cam.aspect = R.aspect; R.fp.cam.updateProjectionMatrix(); }
   R.updateCamera();
 };
 
@@ -102,8 +116,24 @@ R.updateCamera = function () {
   R.sun.target.position.copy(R.target);
 };
 
-R.focus = function (x, z) { R.target.set(U.clamp(x, 0, N), 0, U.clamp(z, 0, N)); };
+R.updateFP = function (dt) {
+  const f = R.fp, cam = f.cam;
+  f.yaw += (f.yawGoal - f.yaw) * Math.min(1, dt * 10);
+  cam.position.set(f.x, f.eye + Math.sin(f.bob) * 0.012, f.z);
+  cam.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
+  // Ombres centrées devant le joueur
+  const fx = f.x - Math.sin(f.yaw) * 8, fz = f.z - Math.cos(f.yaw) * 8;
+  const sc = R.sun.shadow.camera;
+  sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16; sc.updateProjectionMatrix();
+  R.sun.position.set(fx - 40, 70, fz - 25);
+  R.sun.target.position.set(fx, 0, fz);
+};
+R.focus = function (x, z) {
+  if (R.fp.on) { const p = R.freeSpot(x, z); R.fp.x = p.x; R.fp.z = p.z; return; }
+  R.target.set(U.clamp(x, 0, N), 0, U.clamp(z, 0, N));
+};
 R.pan = function (dxPix, dyPix) {
+  if (R.fp.on) return;
   const h = R.renderer.domElement.clientHeight || 1;
   const wpp = (2 * R.fr / R.zoom) / h;
   const rx = Math.cos(R.azim), rz = -Math.sin(R.azim);
@@ -113,7 +143,68 @@ R.pan = function (dxPix, dyPix) {
   R.target.z += (-dxPix * rz + dyPix * fz * k) * wpp;
   R.target.x = U.clamp(R.target.x, 0, N); R.target.z = U.clamp(R.target.z, 0, N);
 };
-R.rotate = function (dir) { R.azimGoal += dir * Math.PI / 2; };
+R.rotate = function (dir) { if (R.fp.on) R.fp.yawGoal += dir * Math.PI / 4; else R.azimGoal += dir * Math.PI / 2; };
+
+// ---------- Première personne ----------
+R.fpBlocked = function (x, z) {
+  if (x < 0.15 || z < 0.15 || x > N - 0.15 || z > N - 0.15) return true;
+  const i = W.idx(Math.floor(x), Math.floor(z)), t = W.terrain[i];
+  if (t === 1 || t === 2) return true;
+  const id = W.bld[i]; if (!id) return false;
+  const b = S.b.get(id);
+  return !!b && b.type !== 'garden' && b.type !== 'ruins';
+};
+R.freeSpot = function (x, z) {
+  for (let r = 0; r < 20; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+    const px = Math.floor(x) + dx + 0.5, pz = Math.floor(z) + dz + 0.5;
+    if (!R.fpBlocked(px, pz)) return { x: px, z: pz };
+  }
+  return { x, z };
+};
+R.setFP = function (on) {
+  const f = R.fp;
+  if (on === f.on) return;
+  f.on = on;
+  if (on) {
+    const p = R.freeSpot(R.target.x, R.target.z);
+    f.x = p.x; f.z = p.z; f.yaw = f.yawGoal = R.azim; f.pitch = -0.18;
+    R.scene.fog = R.fogFP;
+  } else {
+    R.target.set(f.x, 0, f.z);
+    R.azim = R.azimGoal = Math.round(f.yaw / (Math.PI / 2)) * (Math.PI / 2);
+    R.scene.fog = null;
+  }
+  R.outer.visible = on;
+  for (const o of R.static) if (o.userData.skirt) o.visible = !on;
+};
+R.fpLook = function (dx, dy) {
+  const f = R.fp;
+  f.yaw += dx; f.yawGoal += dx;
+  f.pitch = U.clamp(f.pitch + dy, -1.35, 0.6);
+};
+R.fpMove = function (fwd, side, dt) {
+  const f = R.fp, len = Math.hypot(fwd, side);
+  if (len < 0.05) return;
+  if (len > 1) { fwd /= len; side /= len; }
+  const v = 2.4 * dt, sy = Math.sin(f.yaw), cy = Math.cos(f.yaw);
+  const dx = (-sy * fwd + cy * side) * v, dz = (-cy * fwd - sy * side) * v;
+  if (!R.fpBlocked(f.x + dx + Math.sign(dx) * 0.12, f.z)) f.x += dx;
+  if (!R.fpBlocked(f.x, f.z + dz + Math.sign(dz) * 0.12)) f.z += dz;
+  f.bob += v * 9;
+};
+R.pickBuilding = (function () {
+  const rc = new THREE.Raycaster(), v = new THREE.Vector2();
+  return function (cx, cy) {
+    const rect = R.renderer.domElement.getBoundingClientRect();
+    v.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    rc.setFromCamera(v, R.activeCam());
+    const hit = rc.intersectObjects([...R.bld.values()], true)[0];
+    if (!hit) return null;
+    let o = hit.object; while (o && o.userData.bid == null) o = o.parent;
+    return o ? S.b.get(o.userData.bid) || null : null;
+  };
+})();
 R.zoomBy = function (f) { R.zoomGoal = U.clamp(R.zoomGoal * f, 0.45, 4); };
 
 R.pick = (function () {
@@ -121,8 +212,9 @@ R.pick = (function () {
   return function (cx, cy) {
     const rect = R.renderer.domElement.getBoundingClientRect();
     v.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
-    rc.setFromCamera(v, R.cam);
+    rc.setFromCamera(v, R.activeCam());
     if (!rc.ray.intersectPlane(plane, out)) return null;
+    if (R.fp.on && rc.ray.origin.distanceTo(out) > 40) return null;
     return { x: Math.floor(out.x), z: Math.floor(out.z), fx: out.x, fz: out.z };
   };
 })();
@@ -251,6 +343,7 @@ R.addBuilding = function (b) {
   }
   g.position.set(b.x + b.w / 2, 0, b.z + b.d / 2);
   g.rotation.y = b.rot;
+  g.userData.bid = b.id;
   g.userData.born = R.time;
   g.scale.set(1, 0.01, 1);
   R.scene.add(g); R.bld.set(b.id, g);
@@ -391,7 +484,7 @@ R.frame = function (dt) {
   const t = R.time;
   R.azim += (R.azimGoal - R.azim) * Math.min(1, dt * 8);
   R.zoom += (R.zoomGoal - R.zoom) * Math.min(1, dt * 10);
-  R.updateCamera();
+  if (R.fp.on) R.updateFP(dt); else R.updateCamera();
   if (R.treesDirty) R.rebuildTrees();
 
   // Vagues
@@ -416,7 +509,7 @@ R.frame = function (dt) {
     m.visible = !R.overlay || R.overlay === 'water';
   }
   R.updateFires(t);
-  R.renderer.render(R.scene, R.cam);
+  R.renderer.render(R.scene, R.activeCam());
 };
 
 // ---------- Mini-carte ----------
@@ -437,6 +530,13 @@ R.drawMinimap = function (ctx) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.drawImage(R._mmc, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (R.fp.on) {
+    const f = R.fp;
+    ctx.fillStyle = '#fff6d8'; ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(f.x * s, f.z * s, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(f.x * s, f.z * s); ctx.lineTo((f.x - Math.sin(f.yaw) * 4) * s, (f.z - Math.cos(f.yaw) * 4) * s); ctx.stroke();
+    return;
+  }
   // Vue courante
   const vw = (R.fr / R.zoom) * (R.aspect || 1), vh = (R.fr / R.zoom) / Math.sin(R.elev);
   ctx.save();

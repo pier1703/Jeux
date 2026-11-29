@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construit android/build/UrbsNova.apk avec le SDK Android (aapt2, d8, zipalign, apksigner).
+# Construit android/build/RomaCityWar.apk avec le SDK Android (aapt2, d8, zipalign, apksigner).
 # Utilisé par la GitHub Action ; fonctionne aussi en local si ANDROID_HOME est défini (JDK 17+).
 # Signature : variables KEYSTORE_B64 (keystore PKCS12 en base64) et KEYSTORE_PASS si présentes,
 # sinon une clé temporaire est générée (il faudra alors désinstaller avant chaque mise à jour).
@@ -27,22 +27,22 @@ find build/assets -name '*.txt' -o -name '*LICENSE*' | xargs rm -f
   build/res.zip
 
 # 3. Code Java -> DEX
-javac -source 8 -target 8 -nowarn -Xlint:-options -cp "$PLATFORM" -d build/classes src/fr/urbsnova/jeu/MainActivity.java
-"$BT/d8" --min-api 24 --lib "$PLATFORM" --output build build/classes/fr/urbsnova/jeu/*.class
+javac -source 8 -target 8 -nowarn -Xlint:-options -cp "$PLATFORM" -d build/classes src/fr/romacitywar/jeu/MainActivity.java
+"$BT/d8" --min-api 24 --lib "$PLATFORM" --output build build/classes/fr/romacitywar/jeu/*.class
 (cd build && zip -q base.apk classes.dex)
 
 # 4. Alignement et signature
 "$BT/zipalign" -f -p 4 build/base.apk build/aligned.apk
-KS=build/urbsnova.p12
+KS=build/romacitywar.p12
 if [ -n "${KEYSTORE_B64:-}" ]; then
   echo "$KEYSTORE_B64" | base64 -d > "$KS"; PASS=${KEYSTORE_PASS:?KEYSTORE_PASS manquant}
 else
   echo "Aucune clé fournie : génération d'une clé temporaire."
   PASS=urbsnova
-  keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PASS" -alias urbsnova \
-    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Urbs Nova" >/dev/null
+  keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PASS" -alias romacitywar \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Roma City and War" >/dev/null
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out build/UrbsNova.apk build/aligned.apk
-"$BT/apksigner" verify --print-certs build/UrbsNova.apk
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out build/RomaCityWar.apk build/aligned.apk
+"$BT/apksigner" verify --print-certs build/RomaCityWar.apk
 rm -f "$KS"
-ls -la build/UrbsNova.apk
+ls -la build/RomaCityWar.apk

@@ -2,6 +2,7 @@
 // Interface : panneau de construction, souris/clavier, infobulles, messages.
 const UI = { tool: null, selected: null, hover: null, drag: null, keys: new Set(), pan: null, preview: null };
 const $ = (s) => document.querySelector(s);
+UI.compact = () => window.matchMedia('(max-height: 560px), (max-width: 760px)').matches;
 
 UI.init = function () {
   // Panneau de construction
@@ -32,9 +33,12 @@ UI.init = function () {
   $('#btn-load').addEventListener('click', UI.load);
   $('#btn-new').addEventListener('click', () => UI.modal('confirm'));
   $('#btn-help').addEventListener('click', () => UI.modal('help'));
-  $('#confirm-yes').addEventListener('click', () => { UI.modal(null); UI.select(null); S.newGame((Math.random() * 1e9) | 0); UI.pushMsg('Nouvelle cité fondée. Bonne chance, gouverneur !', 'good'); });
+  $('#confirm-yes').addEventListener('click', () => { UI.modal(null); UI.select(null); UI.setView(false); S.newGame((Math.random() * 1e9) | 0); UI.updateUndo(); UI.pushMsg('Nouvelle cité fondée. Bonne chance, gouverneur !', 'good'); });
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => UI.modal(null)));
-  $('#build-toggle').addEventListener('click', () => document.body.classList.toggle('build-collapsed'));
+  const tgl = $('#build-toggle');
+  const syncToggle = () => { const c = document.body.classList.contains('build-collapsed'); tgl.textContent = UI.compact() ? (c ? '🔨' : '▾') : 'Construire'; };
+  tgl.addEventListener('click', () => { document.body.classList.toggle('build-collapsed'); syncToggle(); });
+  window.addEventListener('resize', syncToggle); syncToggle();
 
   // Mini-carte
   const mm = $('#minimap');
@@ -50,7 +54,12 @@ UI.init = function () {
   cv.addEventListener('pointerdown', UI.onDown);
   window.addEventListener('pointermove', UI.onMove);
   window.addEventListener('pointerup', UI.onUp);
-  window.addEventListener('pointercancel', (e) => { if (e.pointerType === 'touch') UI.touchUp(e); });
+  window.addEventListener('pointercancel', (e) => { if (R.fp.on) UI.look = null; else if (e.pointerType === 'touch') UI.touchUp(e); });
+  $('#btn-undo').addEventListener('click', UI.undo);
+  $('#btn-view').addEventListener('click', () => UI.setView(!R.fp.on));
+  $('#btn-ok').addEventListener('click', UI.fpValidate);
+  UI.initJoystick();
+  UI.updateUndo();
 
   // Commandes tactiles
   document.querySelectorAll('[data-rot]').forEach(b => b.addEventListener('click', () => R.rotate(+b.dataset.rot)));
@@ -72,6 +81,9 @@ UI.showDesc = function (t) {
 };
 UI.setTool = function (t) {
   UI.tool = t; UI.drag = null;
+  document.body.classList.remove('anchoring');
+  const badge = $('#toolbadge');
+  if (badge) { badge.hidden = !t; if (t) badge.textContent = `${DEFS[t].icon} ${DEFS[t].name} · ${DEFS[t].cost} Dn`; }
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
   document.body.classList.toggle('building', !!t);
   UI.showDesc(t);
@@ -94,6 +106,7 @@ UI.modal = function (id) {
 // ---------- Souris ----------
 UI.onDown = function (e) {
   UI.isTouch = e.pointerType === 'touch';
+  if (R.fp.on) return UI.fpDown(e);
   if (UI.isTouch) return UI.touchDown(e);
   if (e.button === 1 || e.button === 2) {
     UI.pan = { x: e.clientX, y: e.clientY, moved: 0, button: e.button };
@@ -112,6 +125,7 @@ UI.onDown = function (e) {
   UI.refreshPreview();
 };
 UI.onMove = function (e) {
+  if (R.fp.on) return UI.fpMove(e);
   if (e.pointerType === 'touch') return UI.touchMove(e);
   UI.mouse = { x: e.clientX, y: e.clientY };
   if (UI.pan) {
@@ -128,6 +142,7 @@ UI.onMove = function (e) {
   UI.refreshPreview();
 };
 UI.onUp = function (e) {
+  if (R.fp.on) return UI.fpUp(e);
   if (e.pointerType === 'touch') return UI.touchUp(e);
   if (UI.pan) {
     if (UI.pan.button === 2 && UI.pan.moved < 5) UI.setTool(null);
@@ -204,9 +219,94 @@ UI.touchUp = function (e) {
   UI.hover = null; UI.refreshPreview(); $('#tip').hidden = true;
 };
 
+// ---------- Vue immersive (première personne) ----------
+// Glisser : regarder autour · toucher/cliquer : agir à l'endroit visé · joystick ou Z Q S D : marcher.
+// Routes, logements et dégagement : 1er toucher = point de départ, 2e toucher (ou ✓) = point d'arrivée.
+UI.setView = function (fp) {
+  UI.drag = null; UI.look = null; UI.hover = null;
+  document.body.classList.remove('anchoring');
+  R.setFP(fp);
+  document.body.classList.toggle('fpv', fp);
+  $('#btn-view').textContent = fp ? '🗺️' : '👁️';
+  $('#btn-view').title = fp ? 'Vue en plan (V)' : 'Vue immersive (V)';
+  UI.refreshPreview();
+  if (fp) UI.hint('fpv', UI.isTouch || document.body.classList.contains('touch')
+    ? 'Vue immersive : joystick pour marcher, glissez pour regarder, touchez le sol pour construire.'
+    : 'Vue immersive : Z Q S D pour marcher, glissez pour regarder, cliquez pour construire.');
+};
+UI.fpDown = function (e) {
+  if (UI.look) return;
+  if (e.pointerType === 'mouse' && e.button === 2) { UI.setTool(null); return; }
+  UI.look = { id: e.pointerId, lx: e.clientX, ly: e.clientY, moved: 0 };
+};
+UI.fpMove = function (e) {
+  if (e.pointerType === 'mouse') UI.mouse = { x: e.clientX, y: e.clientY };
+  const g = UI.look;
+  if (g && e.pointerId === g.id) {
+    const dx = e.clientX - g.lx, dy = e.clientY - g.ly;
+    g.moved += Math.abs(dx) + Math.abs(dy); g.lx = e.clientX; g.ly = e.clientY;
+    const k = e.pointerType === 'touch' ? 0.006 : 0.004;
+    R.fpLook(-dx * k, -dy * k);
+    return;
+  }
+  if (e.pointerType === 'mouse' && e.target === $('#game')) {
+    const p = R.pick(e.clientX, e.clientY);
+    UI.hover = p && W.inB(p.x, p.z) ? p : null;
+    if (UI.drag && UI.hover) { UI.drag.ex = UI.hover.x; UI.drag.ez = UI.hover.z; }
+    UI.refreshPreview();
+  }
+};
+UI.fpUp = function (e) {
+  const g = UI.look;
+  if (!g || e.pointerId !== g.id) return;
+  UI.look = null;
+  if (g.moved < 10) UI.fpAction(e.clientX, e.clientY);
+};
+UI.fpAction = function (cx, cy) {
+  UI.mouse = { x: cx, y: cy };
+  const p = R.pick(cx, cy);
+  if (!UI.tool) {
+    const b = R.pickBuilding(cx, cy) || (p && S.at(p.x, p.z));
+    UI.select(b ? b.id : null);
+    return;
+  }
+  if (!p || !W.inB(p.x, p.z)) return;
+  if (DRAG_TOOLS.includes(UI.tool)) {
+    if (!UI.drag) { UI.drag = { sx: p.x, sz: p.z, ex: p.x, ez: p.z }; document.body.classList.add('anchoring'); }
+    else { UI.drag.ex = p.x; UI.drag.ez = p.z; UI.commitDrag(); UI.drag = null; document.body.classList.remove('anchoring'); }
+  } else { UI.hover = p; UI.commitSingle(); UI.hover = null; }
+  UI.refreshPreview();
+};
+UI.fpValidate = function () {
+  if (!UI.drag) return;
+  UI.commitDrag(); UI.drag = null; document.body.classList.remove('anchoring'); UI.refreshPreview();
+};
+UI.centerPick = function () {
+  const r = $('#game').getBoundingClientRect();
+  return R.pick(r.left + r.width / 2, r.top + r.height / 2);
+};
+UI.joy = { x: 0, y: 0 };
+UI.initJoystick = function () {
+  const base = $('#joy'), knob = $('#joy i');
+  let id = null;
+  const set = (e) => {
+    const r = base.getBoundingClientRect(), R0 = r.width / 2;
+    let dx = e.clientX - (r.left + R0), dy = e.clientY - (r.top + R0);
+    const l = Math.hypot(dx, dy), m = R0 * 0.75;
+    if (l > m) { dx *= m / l; dy *= m / l; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    UI.joy = { x: dx / m, y: dy / m };
+  };
+  base.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; base.setPointerCapture(id); set(e); });
+  base.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.stopPropagation(); set(e); } });
+  const end = (e) => { if (e.pointerId !== id) return; e.stopPropagation(); id = null; UI.joy = { x: 0, y: 0 }; knob.style.transform = ''; };
+  base.addEventListener('pointerup', end); base.addEventListener('pointercancel', end);
+};
+
 // Bouton « retour » d'Android : ferme ce qui est ouvert. Renvoie false s'il n'y avait rien.
 UI.back = function () {
   if (!$('#scrim').hidden) { UI.modal(null); return true; }
+  if (UI.drag && R.fp.on) { UI.drag = null; document.body.classList.remove('anchoring'); UI.refreshPreview(); return true; }
   if (UI.tool) { UI.setTool(null); return true; }
   if (UI.selected) { UI.select(null); return true; }
   return false;
@@ -217,6 +317,8 @@ UI.onKey = function (e) {
   if (e.target.tagName === 'INPUT') return;
   UI.keys.add(k);
   if (k === 'escape') { if (!$('#scrim').hidden) UI.modal(null); else if (UI.tool) UI.setTool(null); else UI.select(null); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); UI.undo(); }
+  else if (k === 'v') UI.setView(!R.fp.on);
   else if (k === 'a') R.rotate(-1);
   else if (k === 'e') R.rotate(1);
   else if (k === ' ') { e.preventDefault(); UI.setSpeed(S.speed ? 0 : 1); }
@@ -305,13 +407,16 @@ UI.commitSingle = function () {
   const t = UI.tool, a = UI.anchor(t, p);
   const pr = S.canPlace(t, a.x, a.z);
   if (pr) { UI.pushMsg(`${DEFS[t].name} : ${pr}`, 'warn'); return; }
+  S.beginAction(DEFS[t].name);
   S.place(t, a.x, a.z);
+  S.endAction(); UI.updateUndo();
   if (t === 'reservoir') UI.hint('reservoir', 'Les fontaines doivent se trouver à 12 cases maximum du réservoir.');
 };
 UI.commitDrag = function () {
   const t = UI.tool, d = UI.drag, def = DEFS[t];
   const tiles = t === 'road' ? UI.roadPath(d) : UI.rect(d);
   let poor = false;
+  S.beginAction(def.name);
   for (const [x, z] of tiles) {
     if (S.money < def.cost) { poor = true; break; }
     if (t === 'road') S.buildRoad(x, z);
@@ -320,7 +425,15 @@ UI.commitDrag = function () {
   }
   if (poor) UI.pushMsg('Fonds insuffisants pour terminer.', 'warn');
   if (S.roadsDirty) S.recomputeRoads();
+  S.endAction(); UI.updateUndo();
 };
+UI.undo = function () {
+  const r = S.undo();
+  if (r) UI.pushMsg(`Annulé : ${r.label}${r.cost ? ` (${U.fmt(r.cost)} Dn remboursés)` : ''}`, 'info');
+  else UI.pushMsg('Rien à annuler.', 'info');
+  UI.updateUndo(); UI.refreshPreview();
+};
+UI.updateUndo = function () { const b = $('#btn-undo'); if (b) b.disabled = !S.history.length; };
 
 UI.hints = {};
 UI.hint = function (k, text) { if (UI.hints[k]) return; UI.hints[k] = true; UI.pushMsg(text, 'info'); };
@@ -386,7 +499,7 @@ UI.renderInfo = function () {
   if (el._h === h) return;
   el._h = h; el.innerHTML = h;
   el.querySelector('[data-close-info]').onclick = () => UI.select(null);
-  el.querySelector('[data-demolish]').onclick = () => { S.removeBuilding(b); S.money -= 2; };
+  el.querySelector('[data-demolish]').onclick = () => { S.beginAction('Démolition'); S.clearTile(b.x, b.z); S.money -= 2; S.endAction(); UI.updateUndo(); };
 };
 
 // ---------- Messages ----------
@@ -427,12 +540,35 @@ UI.load = function () {
   let data = null;
   try { data = localStorage.getItem('urbsnova-save'); } catch (e) { /* stockage indisponible */ }
   if (!data) { UI.pushMsg('Aucune sauvegarde trouvée.', 'warn'); return; }
-  try { UI.select(null); S.load(data); UI.pushMsg('Partie chargée.', 'good'); }
+  try { UI.select(null); UI.setView(false); S.load(data); UI.updateUndo(); UI.pushMsg('Partie chargée.', 'good'); }
   catch (e) { console.error(e); UI.pushMsg('La sauvegarde est illisible.', 'warn'); }
 };
 
 // Appelée à chaque image
 UI.frame = function (dt) {
+  if (R.fp.on) {
+    const k = UI.keys;
+    let f = -UI.joy.y, sd = UI.joy.x;
+    if (k.has('arrowup') || k.has('z') || k.has('w')) f += 1;
+    if (k.has('arrowdown') || k.has('s')) f -= 1;
+    if (k.has('arrowleft') || k.has('q')) sd -= 1;
+    if (k.has('arrowright') || k.has('d')) sd += 1;
+    R.fpMove(f, sd, dt);
+    // Au doigt, l'aperçu d'un tracé suit le centre de l'écran
+    if (UI.drag && document.body.classList.contains('touch')) {
+      UI.cpT = (UI.cpT || 0) + dt;
+      if (UI.cpT > 0.08) {
+        UI.cpT = 0;
+        const p = UI.centerPick();
+        if (p && W.inB(p.x, p.z) && (p.x !== UI.drag.ex || p.z !== UI.drag.ez)) {
+          const r = $('#game').getBoundingClientRect();
+          UI.drag.ex = p.x; UI.drag.ez = p.z; UI.mouse = { x: r.left + r.width / 2, y: r.top + r.height / 2 + 60 };
+          UI.refreshPreview();
+        }
+      }
+    }
+    return;
+  }
   const k = UI.keys, sp = 600 * dt;
   let dx = 0, dy = 0;
   if (k.has('arrowleft') || k.has('q')) dx += sp;

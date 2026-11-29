@@ -1,6 +1,6 @@
-# Urbs Nova
+# Roma City & War
 
-City-builder romain en 3D isométrique, inspiré des classiques du genre de la fin des années 90.
+City-builder romain en 3D (vue isométrique et vue immersive), inspiré des classiques du genre de la fin des années 90.
 Jeu original en HTML/JavaScript ([Three.js](https://threejs.org/)), jouable à la souris ou au doigt.
 
 ## Lancer le jeu
@@ -38,6 +38,17 @@ salaires versés, nourriture consommée. La partie est sauvegardée automatiquem
 | Pivoter | A / E | boutons ⟲ ⟳ |
 | Annuler l'outil | clic droit ou Échap | bouton ✕ ou retour Android |
 | Pause | Espace | bouton ❚❚ |
+| Annuler la dernière action (remboursée) | Ctrl+Z ou bouton ↶ | bouton ↶ |
+| Vue immersive / vue en plan | V ou bouton 👁️ | bouton 👁️ |
+
+### Vue immersive
+
+Vue à la première personne pour parcourir la cité à hauteur d'homme, avec les mêmes actions qu'en vue en plan :
+
+- **Marcher** : joystick (tactile) ou Z Q S D ; **regarder** : glisser sur l'écran.
+- **Construire** : toucher ou cliquer le sol à l'endroit voulu. Pour les routes, logements et dégagements,
+  le premier toucher fixe le départ, le second (ou ✓) l'arrivée ; au doigt, l'aperçu suit le viseur.
+- **Inspecter** : sans outil, toucher un bâtiment.
 
 ## Application Android
 
@@ -45,16 +56,16 @@ Le dossier `android/` contient une coquille Android (WebView plein écran, paysa
 L'APK est construit automatiquement par GitHub Actions (`.github/workflows/android.yml`) à chaque
 modification du jeu, avec le SDK Android des serveurs GitHub.
 
-- **Télécharger** : release `apk-latest` du dépôt (fichier `UrbsNova.apk`), ou artefact `UrbsNova-apk`
+- **Télécharger** : release `apk-latest` du dépôt (fichier `RomaCityWar.apk`), ou artefact `RomaCityWar-apk`
   dans l'onglet Actions.
 - **Installer** : ouvrir l'APK sur le téléphone et autoriser l'installation depuis cette source.
 - **Clé de signature stable** (recommandé) : sans elle, chaque build est signé avec une clé différente
   et il faut désinstaller l'ancienne version avant d'installer la nouvelle. Créez une fois une clé :
 
   ```sh
-  keytool -genkeypair -keystore urbsnova.p12 -storetype PKCS12 -alias urbsnova \
-    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Urbs Nova"
-  base64 -w0 urbsnova.p12
+  keytool -genkeypair -keystore romacitywar.p12 -storetype PKCS12 -alias romacitywar \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Roma City and War"
+  base64 -w0 romacitywar.p12
   ```
 
   puis ajoutez deux secrets dans *Settings → Secrets and variables → Actions* :

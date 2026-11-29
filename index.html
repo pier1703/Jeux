@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1c1610">
-<title>Urbs Nova</title>
+<title>Roma City &amp; War</title>
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -13,7 +13,7 @@
 <canvas id="game"></canvas>
 
 <header id="top">
-  <div class="brand">Urbs Nova</div>
+  <div class="brand">Roma City <span>&amp;</span> War</div>
   <div class="stats">
     <div class="stat money" data-ic="💰"><span class="lbl">Trésor</span><b id="st-money">0</b><span class="u">Dn</span></div>
     <div class="stat" data-ic="👥"><span class="lbl">Population</span><b id="st-pop">0</b></div>
@@ -46,10 +46,16 @@
 </aside>
 
 <div id="touch-ctl">
-  <button data-rot="-1" aria-label="Pivoter à gauche">⟲</button>
-  <button data-rot="1" aria-label="Pivoter à droite">⟳</button>
-  <button id="btn-cancel" aria-label="Annuler l’outil">✕</button>
+  <button id="btn-ok" title="Valider le tracé" aria-label="Valider le tracé">✓</button>
+  <button id="btn-cancel" title="Ranger l’outil (Échap)" aria-label="Ranger l’outil">✕</button>
+  <button id="btn-undo" title="Annuler la dernière action (Ctrl+Z)" aria-label="Annuler la dernière action">↶</button>
+  <button data-rot="-1" title="Pivoter à gauche (A)" aria-label="Pivoter à gauche">⟲</button>
+  <button data-rot="1" title="Pivoter à droite (E)" aria-label="Pivoter à droite">⟳</button>
+  <button id="btn-view" title="Vue immersive (V)" aria-label="Changer de vue">👁️</button>
 </div>
+<div id="joy" aria-hidden="true"><i></i></div>
+<div id="crosshair" aria-hidden="true"></div>
+<div id="toolbadge" hidden></div>
 
 <aside id="info" hidden></aside>
 <div id="minimap-wrap"><canvas id="minimap" width="192" height="192"></canvas></div>
@@ -78,12 +84,15 @@
     <span><kbd>Espace</kbd> pause</span>
     <span><kbd>R</kbd> route · <kbd>L</kbd> logement · <kbd>X</kbd> dégager</span>
     <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> calques</span>
+    <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> annuler la dernière action</span>
+    <span><kbd>V</kbd> vue immersive (Z Q S D pour marcher)</span>
   </div>
   <div class="keys touch-only">
     <span><b>1 doigt</b> : déplacer la vue, toucher un bâtiment pour l’inspecter</span>
     <span><b>2 doigts</b> : pincer pour zoomer</span>
     <span><b>Avec un outil</b> : glisser pour tracer, relâcher pour construire</span>
-    <span><b>⟲ ⟳</b> pivoter · <b>✕</b> annuler l’outil</span>
+    <span><b>↶</b> annuler la dernière action · <b>✕</b> ranger l’outil</span>
+    <span><b>👁️</b> vue immersive : joystick pour marcher, glisser pour regarder, toucher le sol pour construire</span>
   </div>
   <button class="primary" data-close>Fonder la cité</button>
 </div>

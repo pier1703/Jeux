@@ -40,14 +40,14 @@ jobs:
       - name: Conserver l'APK (onglet Actions)
         uses: actions/upload-artifact@v4
         with:
-          name: UrbsNova-apk
-          path: android/build/UrbsNova.apk
+          name: RomaCityWar-apk
+          path: android/build/RomaCityWar.apk
 
       - name: Publier dans la release « apk-latest »
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest android/build/UrbsNova.apk \
-            --target "$GITHUB_SHA" --prerelease --title "Urbs Nova – dernier APK" \
-            --notes "APK construit automatiquement depuis la branche ${GITHUB_REF_NAME} (commit ${GITHUB_SHA::7}). Téléchargez UrbsNova.apk sur le téléphone puis ouvrez-le pour l'installer."
+          gh release create apk-latest android/build/RomaCityWar.apk \
+            --target "$GITHUB_SHA" --prerelease --title "Roma City & War – dernier APK" \
+            --notes "APK construit automatiquement depuis la branche ${GITHUB_REF_NAME} (commit ${GITHUB_SHA::7}). Téléchargez RomaCityWar.apk sur le téléphone puis ouvrez-le pour l'installer."

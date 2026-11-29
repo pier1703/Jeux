@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Versions et SDK sont fournis par build.sh (aapt2 link). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.urbsnova.jeu">
-  <application android:label="Urbs Nova" android:icon="@mipmap/ic_launcher"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.romacitywar.jeu">
+  <application android:label="Roma City &amp; War" android:icon="@mipmap/ic_launcher"
       android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
       android:hardwareAccelerated="true" android:allowBackup="true">
     <activity android:name=".MainActivity" android:exported="true"

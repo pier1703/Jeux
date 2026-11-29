@@ -1,19 +1,99 @@
-<!doctype html><html><body style="margin:0;background:transparent">
-<canvas id="c" width="512" height="512"></canvas>
+<!doctype html><html><body style="margin:0">
+<canvas id="c" width="1024" height="1024"></canvas>
 <script>
-// Icône : fronton de temple doré sur fond terre cuite
-const c = document.getElementById('c'), g = c.getContext('2d'), S = 512;
-const r = 112;
-g.beginPath(); g.roundRect(0, 0, S, S, r); g.clip();
-const bg = g.createLinearGradient(0, 0, 0, S); bg.addColorStop(0, '#c4623a'); bg.addColorStop(1, '#6e2a16');
-g.fillStyle = bg; g.fillRect(0, 0, S, S);
-const sun = g.createRadialGradient(256, 210, 10, 256, 210, 260); sun.addColorStop(0, 'rgba(255,214,150,.45)'); sun.addColorStop(1, 'rgba(255,214,150,0)');
-g.fillStyle = sun; g.fillRect(0, 0, S, S);
-const gold = g.createLinearGradient(0, 110, 0, 420); gold.addColorStop(0, '#fbe6b0'); gold.addColorStop(1, '#d9b26a');
-g.fillStyle = gold;
-g.beginPath(); g.moveTo(96, 196); g.lineTo(256, 108); g.lineTo(416, 196); g.closePath(); g.fill();       // fronton
-g.fillRect(90, 204, 332, 24);                                                                       // architrave
-for (let i = 0; i < 5; i++) g.fillRect(112 + i * 64, 240, 32, 136);                                // colonnes
-g.fillRect(84, 384, 344, 20); g.fillRect(66, 410, 380, 22);                                        // marches
-g.fillStyle = '#8c3a1e'; g.beginPath(); g.moveTo(150, 186); g.lineTo(256, 128); g.lineTo(362, 186); g.closePath(); g.fill();
+// Icône Roma City & War : couronne de laurier, glaive et cruche de vin sur fond terre cuite.
+// draw(ctx, size, layer) — layer : 'full' (icône complète), 'bg' (fond seul), 'fg' (motif seul, zone sûre adaptative)
+function background(g, S) {
+  const bg = g.createRadialGradient(S * 0.5, S * 0.42, S * 0.05, S * 0.5, S * 0.5, S * 0.75);
+  bg.addColorStop(0, '#d87a48'); bg.addColorStop(0.55, '#b4532e'); bg.addColorStop(1, '#7a321a');
+  g.fillStyle = bg; g.fillRect(0, 0, S, S);
+}
+function leaf(g, x, y, ang, len, wid, c1, c2) {
+  g.save(); g.translate(x, y); g.rotate(ang);
+  const gr = g.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  g.fillStyle = gr;
+  g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.45, -wid, len, 0); g.quadraticCurveTo(len * 0.45, wid, 0, 0); g.fill();
+  g.strokeStyle = 'rgba(30,40,10,.45)'; g.lineWidth = wid * 0.16; g.beginPath(); g.moveTo(len * 0.08, 0); g.lineTo(len * 0.9, 0); g.stroke();
+  g.restore();
+}
+function wreath(g) {
+  const cx = 0.5, cy = 0.53, r = 0.355;
+  for (const side of [-1, 1]) {
+    // tige
+    g.strokeStyle = '#6b4a1e'; g.lineWidth = 0.014; g.lineCap = 'round';
+    g.beginPath();
+    const a0 = Math.PI / 2 + side * 0.32, a1 = Math.PI / 2 + side * 2.55;
+    g.arc(cx, cy, r, a0, a1, side < 0);
+    g.stroke();
+    // feuilles, de la base vers le sommet
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), a = a0 + (a1 - a0) * t;
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      const tang = a + side * Math.PI / 2;         // direction de pousse (vers le haut de la couronne)
+      const len = 0.105 - t * 0.025, wid = 0.034 - t * 0.006;
+      leaf(g, px, py, tang - side * 0.55, len, wid, '#8fb24a', '#4f7424');
+      leaf(g, px, py, tang + side * 0.5, len * 0.92, wid * 0.95, '#7fa23e', '#41631c');
+    }
+    // baies dorées
+    g.fillStyle = '#f0c75a';
+    for (let i = 1; i < 10; i += 3) { const a = a0 + (a1 - a0) * (i / 10) + side * 0.06; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 0.05), cy + Math.sin(a) * (r - 0.05), 0.011, 0, 7); g.fill(); }
+  }
+  // nœud de ruban
+  g.fillStyle = '#a8322a';
+  g.beginPath(); g.moveTo(0.5, 0.875); g.lineTo(0.43, 0.95); g.lineTo(0.465, 0.955); g.lineTo(0.5, 0.9); g.lineTo(0.535, 0.955); g.lineTo(0.57, 0.95); g.closePath(); g.fill();
+  g.beginPath(); g.ellipse(0.5, 0.878, 0.03, 0.022, 0, 0, 7); g.fill();
+}
+function gladius(g) {
+  g.save(); g.translate(0.5, 0.45); g.rotate(0.66); g.scale(0.92, 0.92);
+  // lame
+  const steel = g.createLinearGradient(-0.05, 0, 0.05, 0); steel.addColorStop(0, '#f4f6f7'); steel.addColorStop(0.5, '#c9d2d8'); steel.addColorStop(1, '#8a979f');
+  g.fillStyle = steel;
+  g.beginPath(); g.moveTo(0, -0.37); g.lineTo(0.042, -0.29); g.quadraticCurveTo(0.03, -0.1, 0.04, 0.09); g.lineTo(-0.04, 0.09); g.quadraticCurveTo(-0.03, -0.1, -0.042, -0.29); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(60,70,80,.5)'; g.lineWidth = 0.006; g.beginPath(); g.moveTo(0, -0.3); g.lineTo(0, 0.08); g.stroke();
+  // garde, poignée, pommeau
+  const bronze = g.createLinearGradient(0, 0.08, 0, 0.13); bronze.addColorStop(0, '#f1cf73'); bronze.addColorStop(1, '#a8752a');
+  g.fillStyle = bronze; g.beginPath(); g.roundRect(-0.075, 0.085, 0.15, 0.04, 0.018); g.fill();
+  g.fillStyle = '#5a3420'; g.beginPath(); g.roundRect(-0.027, 0.125, 0.054, 0.12, 0.01); g.fill();
+  g.strokeStyle = '#3a2012'; g.lineWidth = 0.006; for (let y = 0.15; y < 0.24; y += 0.025) { g.beginPath(); g.moveTo(-0.027, y); g.lineTo(0.027, y); g.stroke(); }
+  g.fillStyle = bronze; g.beginPath(); g.ellipse(0, 0.27, 0.058, 0.036, 0, 0, 7); g.fill();
+  g.restore();
+}
+function jug(g) {
+  g.save(); g.translate(0.635, 0.665); g.scale(0.82, 0.82);
+  // anse
+  g.strokeStyle = '#1f130d'; g.lineWidth = 0.028; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-0.04, -0.17); g.bezierCurveTo(-0.15, -0.2, -0.17, -0.02, -0.085, 0.0); g.stroke();
+  // corps (oenochoé à vernis noir)
+  const body = g.createRadialGradient(-0.03, -0.02, 0.01, 0, 0.02, 0.17); body.addColorStop(0, '#4a3226'); body.addColorStop(1, '#1a0f0a');
+  g.fillStyle = body;
+  g.beginPath();
+  g.moveTo(-0.03, -0.17); g.lineTo(-0.035, -0.11);
+  g.bezierCurveTo(-0.15, -0.07, -0.15, 0.12, -0.06, 0.17);
+  g.lineTo(-0.065, 0.2); g.lineTo(0.065, 0.2); g.lineTo(0.06, 0.17);
+  g.bezierCurveTo(0.15, 0.12, 0.15, -0.07, 0.035, -0.11);
+  g.lineTo(0.03, -0.17); g.closePath(); g.fill();
+  // bec trilobé
+  g.beginPath(); g.moveTo(-0.03, -0.165); g.lineTo(-0.07, -0.215); g.quadraticCurveTo(0, -0.195, 0.085, -0.235); g.lineTo(0.03, -0.165); g.closePath(); g.fill();
+  g.fillStyle = '#d27a45'; g.fillRect(-0.03, -0.15, 0.06, 0.008);
+  // frise terre cuite et reflet
+  g.fillStyle = '#d27a45'; g.fillRect(-0.105, -0.01, 0.21, 0.022);
+  g.fillStyle = '#1a0f0a'; for (let x = -0.095; x < 0.1; x += 0.03) g.fillRect(x, -0.004, 0.012, 0.01);
+  g.fillStyle = '#d27a45'; g.fillRect(-0.06, 0.07, 0.12, 0.01);
+  g.fillStyle = 'rgba(255,230,200,.28)'; g.beginPath(); g.ellipse(0.055, -0.03, 0.016, 0.06, -0.2, 0, 7); g.fill();
+  g.restore();
+}
+function draw(g, S, layer) {
+  g.clearRect(0, 0, S, S);
+  if (layer !== 'fg') background(g, S);
+  if (layer === 'bg') return;
+  g.save();
+  // icône adaptative : le motif tient dans la zone sûre (66 % centraux)
+  const k = layer === 'fg' ? 0.64 : 0.94;
+  g.translate(S * (1 - k) / 2, S * (1 - k) / 2); g.scale(S * k, S * k);
+  g.shadowColor = 'rgba(40,12,4,.45)'; g.shadowBlur = S * 0.02; g.shadowOffsetY = S * 0.008;
+  wreath(g); gladius(g); jug(g);
+  g.restore();
+}
+draw(document.getElementById('c').getContext('2d'), 1024, 'full');
 </script></body></html>

@@ -9,7 +9,7 @@ S.reset = function () {
     pop: 0, workforce: 0, jobs: 0, employed: 0, ratio: 1, wheat: 0,
     lastTax: 0, lastWage: 0, entryComp: 0, roadsDirty: false,
     waterMap: new Uint8Array(N * N), beautyMap: new Uint8Array(N * N),
-    milestones: {}, warnedDebt: false, hintEntry: 0,
+    milestones: {}, warnedDebt: false, hintEntry: 0, history: [], rec: null,
   });
 };
 
@@ -81,12 +81,14 @@ S.newBuilding = function (type, x, z, extra) {
 S.place = function (type, x, z) {
   if (S.canPlace(type, x, z)) return false;
   S.money -= DEFS[type].cost;
-  S.newBuilding(type, x, z);
+  const b = S.newBuilding(type, x, z);
+  if (S.rec) S.rec.built.push(b.id);
   return true;
 };
 S.buildRoad = function (x, z) {
   if (S.roadProblem(x, z) || S.money < DEFS.road.cost) return false;
   W.road[W.idx(x, z)] = 1; S.money -= DEFS.road.cost; S.roadsDirty = true;
+  if (S.rec) S.rec.roads.push(W.idx(x, z));
   return true;
 };
 
@@ -111,15 +113,47 @@ S.removeBuilding = function (b) {
 S.clearTile = function (x, z) {
   if (!W.inB(x, z) || W.isEntry(x, z)) return false;
   const i = W.idx(x, z);
-  if (W.bld[i]) { S.removeBuilding(S.b.get(W.bld[i])); return true; }
-  if (W.road[i]) { W.road[i] = 0; S.roadsDirty = true; return true; }
-  if (W.trees[i]) { W.trees[i] = 0; R.treesDirty = true; return true; }
+  if (W.bld[i]) { const b = S.b.get(W.bld[i]); if (S.rec) S.rec.cleared.push({ k: 'b', o: S.snap(b) }); S.removeBuilding(b); return true; }
+  if (W.road[i]) { if (S.rec) S.rec.cleared.push({ k: 'r', i }); W.road[i] = 0; S.roadsDirty = true; return true; }
+  if (W.trees[i]) { if (S.rec) S.rec.cleared.push({ k: 't', i, v: W.trees[i] }); W.trees[i] = 0; R.treesDirty = true; return true; }
   return false;
 };
 S.clearable = function (x, z) {
   if (!W.inB(x, z) || W.isEntry(x, z)) return false;
   const i = W.idx(x, z);
   return !!(W.bld[i] || W.road[i] || W.trees[i]);
+};
+
+// ---------- Annulation ----------
+// Chaque action du joueur est enregistrée (S.rec) pour pouvoir être défaite avec remboursement.
+const SNAP_KEYS = ['type', 'x', 'z', 'level', 'pop', 'food', 'religion', 'ent', 'taxed', 'fire', 'damage', 'stock', 'progress', 'burnt'];
+S.snap = function (b) { const o = {}; for (const k of SNAP_KEYS) o[k] = b[k]; return o; };
+S.history = [];
+S.beginAction = function (label) { S.rec = { label, money: S.money, built: [], roads: [], cleared: [] }; };
+S.endAction = function () {
+  const r = S.rec; S.rec = null;
+  if (!r || !(r.built.length || r.roads.length || r.cleared.length)) return;
+  r.cost = r.money - S.money;
+  S.history.push(r);
+  if (S.history.length > 30) S.history.shift();
+};
+S.undo = function () {
+  const r = S.history.pop();
+  if (!r) return null;
+  for (const id of r.built) { const b = S.b.get(id); if (b) S.removeBuilding(b); }
+  for (const i of r.roads) if (W.road[i] && !W.isEntry(i % N, (i / N) | 0)) { W.road[i] = 0; S.roadsDirty = true; }
+  for (const c of [...r.cleared].reverse()) {
+    if (c.k === 't') { if (!W.bld[c.i] && !W.road[c.i]) { W.trees[c.i] = c.v; R.treesDirty = true; } }
+    else if (c.k === 'r') { if (!W.bld[c.i] && !W.trees[c.i]) { W.road[c.i] = 1; S.roadsDirty = true; } }
+    else {
+      const d = DEFS[c.o.type]; let free = true;
+      for (let i = 0; i < (d.w || 1); i++) for (let j = 0; j < (d.d || 1); j++) if (S.tileProblem(c.o.x + i, c.o.z + j)) free = false;
+      if (free) S.newBuilding(c.o.type, c.o.x, c.o.z, Object.assign({}, c.o));
+    }
+  }
+  S.money += r.cost;
+  if (S.roadsDirty) S.recomputeRoads();
+  return r;
 };
 
 // ---------- Réseau routier ----------

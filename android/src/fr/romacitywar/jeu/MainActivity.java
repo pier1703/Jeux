@@ -1,4 +1,4 @@
-package fr.urbsnova.jeu;
+package fr.romacitywar.jeu;
 
 import android.app.Activity;
 import android.os.Bundle;
