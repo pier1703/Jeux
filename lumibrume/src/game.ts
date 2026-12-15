@@ -1,0 +1,829 @@
+// Assemble le monde, le chat, la caméra, l'interface et la sauvegarde.
+import * as THREE from 'three';
+import { CameraRig } from './camera';
+import { ACCESSORIES, CatModel, COATS } from './cat';
+import { ExercisePanel } from './edu/exercise';
+import { Input } from './input';
+import { params } from './params';
+import { CatBody, type Box } from './physics';
+import { addPlaytime, clearSave, loadSave, newSave, todayKey, writeSave, type SaveData, type Subject } from './save';
+import { WorldBuilder, mulberry32 } from './world/builder';
+import { buildLevel, type LevelDefs } from './world/level';
+import { Collectible, FogWall, Lantern, Lumo, glowTexture, patchSaturation, worldSat } from './world/props';
+
+type State = 'title' | 'naming' | 'play' | 'pause' | 'exo';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Ambiance selon le nombre de lanternes rallumées : la brume recule, les couleurs reviennent. */
+const MOOD = [
+  { sat: 0.38, near: 6, far: 55, fog: '#a29db8' },
+  { sat: 0.55, near: 12, far: 80, fog: '#b6a3ad' },
+  { sat: 0.8, near: 25, far: 130, fog: '#d3a99b' },
+  { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
+];
+
+const OBJECTIVES = [
+  'Rallume la Lanterne des Mots, sur le toit de la maison ouest.',
+  'Trouve la Lanterne des Nombres dans la Cour des Horlogers.',
+  'Grimpe en haut de la Tour de l\'Horloge.',
+  'Le Vieux Port brille ! Cherche les croquettes et les secrets.',
+];
+
+export class Game {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1200);
+  private rig: CameraRig;
+  private input: Input;
+  private body: CatBody;
+  private cat: CatModel;
+  private lumo = new Lumo();
+  private defs: LevelDefs;
+  private allBoxes: Box[];
+  private boxes: Box[];
+  private lanterns: Lantern[] = [];
+  private croqs: Collectible[] = [];
+  private accs: Collectible[] = [];
+  private fogWalls: Record<string, FogWall> = {};
+  private lampMats: THREE.MeshLambertMaterial[] = [];
+  private lampHalos: THREE.Sprite[][] = [[], [], []];
+  private shadow: THREE.Mesh;
+  private sky: THREE.Mesh;
+  private sun: THREE.Sprite;
+  private beam: THREE.Group;
+  private hemi: THREE.HemisphereLight;
+  private exercise: ExercisePanel;
+
+  private save: SaveData;
+  private hasSave: boolean;
+  private storageOk = true;
+  private state: State = 'title';
+  private heading = Math.PI;
+  private time = 0;
+  private playAcc = 0;
+  private saveTimer = 0;
+  private lastGround: [number, number, number] = [0, 0, 6];
+  private mood = { sat: MOOD[0].sat, near: MOOD[0].near, far: MOOD[0].far, fog: new THREE.Color(MOOD[0].fog) };
+  private nearLantern: Lantern | null = null;
+  private dialogQueue: string[] = [];
+  private dialogTimer = 0;
+  private toastTimer = 0;
+  private perf = { frames: 0, time: 0, checked: false };
+  private pixelRatio: number;
+  private fps = 60;
+  private practice = false;
+  private lastFrame = 0;
+
+  constructor() {
+    const canvas = $<HTMLCanvasElement>('scene');
+    this.pixelRatio = params.low ? 1 : Math.min(devicePixelRatio || 1, 1.5);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !params.low, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(this.pixelRatio);
+
+    // Sauvegarde
+    if (params.reset) clearSave();
+    try {
+      localStorage.setItem('lumibrume.test', '1');
+      localStorage.removeItem('lumibrume.test');
+    } catch {
+      this.storageOk = false;
+    }
+    const loaded = loadSave();
+    this.hasSave = !!loaded;
+    this.save = loaded ?? newSave('Moka', 'roux');
+
+    // Monde
+    const builder = new WorldBuilder();
+    this.defs = buildLevel(builder);
+    const worldMat = patchSaturation(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.scene.add(builder.build(worldMat));
+    this.allBoxes = builder.boxes;
+    this.boxes = this.allBoxes.slice();
+
+    // Lumières et ciel
+    this.hemi = new THREE.HemisphereLight('#c9cdf5', '#6e4f5c', 1.5);
+    const sunLight = new THREE.DirectionalLight('#ffd6a8', 1.9);
+    sunLight.position.set(-30, 25, 18);
+    this.scene.add(this.hemi, sunLight);
+    this.sky = this.makeSky();
+    this.scene.add(this.sky);
+    this.sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd9a0', transparent: true, opacity: 0.9, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.sun.scale.setScalar(160);
+    this.scene.add(this.sun);
+    this.scene.fog = new THREE.Fog(this.mood.fog, this.mood.near, this.mood.far);
+    this.beam = this.makeLighthouseBeam();
+    this.scene.add(this.beam);
+
+    // Objets
+    for (const d of this.defs.lanterns) {
+      const l = new Lantern(d);
+      this.lanterns.push(l);
+      this.scene.add(l.group);
+      this.boxes.push({ min: [d.x - 0.3, d.y, d.z - 0.3], max: [d.x + 0.3, d.y + 1.3, d.z + 0.3], solid: true, cam: false });
+    }
+    this.cat = new CatModel(this.save.coat);
+    this.scene.add(this.cat.root, this.lumo.group);
+    for (const s of this.defs.croquettes) {
+      const c = new Collectible(s, 'croquette');
+      this.croqs.push(c);
+      this.scene.add(c.group);
+    }
+    for (const s of this.defs.accessories) {
+      const c = new Collectible(s, 'accessoire', this.cat.cloneAccessory(s.id));
+      this.accs.push(c);
+      this.scene.add(c.group);
+    }
+    const rng = mulberry32(42);
+    for (const f of this.defs.fogs) {
+      const w = new FogWall(f, rng);
+      this.fogWalls[f.id] = w;
+      this.scene.add(w.group);
+    }
+    this.makeLamps();
+    this.shadow = this.makeShadow();
+    this.scene.add(this.shadow);
+
+    // Physique, caméra, commandes
+    this.body = new CatBody(this.boxes);
+    this.rig = new CameraRig(this.camera, () => this.boxes);
+    this.input = new Input(canvas, { base: $('stick-base'), knob: $('stick-knob'), jump: $('btn-jump'), act: $('btn-act') });
+    this.input.onTouchMode((on) => {
+      document.body.classList.toggle('touch', on);
+      this.updateTouchUI();
+    });
+    if (matchMedia('(pointer: coarse)').matches) this.input.setTouchMode(true);
+    this.exercise = new ExercisePanel(() => this.save, () => this.persist());
+
+    this.applySave(false);
+    this.bindUI();
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.persist();
+        if (this.state === 'play') this.setState('pause');
+      }
+    });
+    this.resize();
+    $('loading').hidden = true;
+
+    // Démarrage selon les paramètres de test
+    if (params.skip || params.name) {
+      if (!this.hasSave || params.name) this.startNew(params.name ?? this.save.catName ?? 'Moka', this.save.coat, !this.hasSave);
+      else this.enterPlay();
+    } else this.showTitle();
+    if (params.debug) $('debug').hidden = false;
+
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  // ───────────────────────────── Création des éléments ─────────────────────────────
+  private makeSky(): THREE.Mesh {
+    const geo = new THREE.SphereGeometry(600, 24, 14);
+    const top = new THREE.Color('#2b2a5c');
+    const mid = new THREE.Color('#9b7fb0');
+    const hor = new THREE.Color('#f6b98c');
+    const low = new THREE.Color('#e48f74');
+    const pos = geo.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const t = pos.getY(i) / 600;
+      if (t > 0.25) c.copy(mid).lerp(top, Math.min(1, (t - 0.25) / 0.6));
+      else if (t > 0) c.copy(hor).lerp(mid, t / 0.25);
+      else c.copy(hor).lerp(low, Math.min(1, -t * 4));
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mat = patchSaturation(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = -10;
+    return m;
+  }
+
+  private makeLighthouseBeam(): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(46, 13.5, -170);
+    const mat = new THREE.MeshBasicMaterial({ color: '#fff2c4', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(8, 90, 12, 1, true), mat);
+    cone.rotation.z = Math.PI / 2;
+    cone.position.x = 45;
+    g.add(cone);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#fff2c4', transparent: true, opacity: 1, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(18);
+    g.add(glow);
+    g.visible = false;
+    return g;
+  }
+
+  private makeLamps(): void {
+    const geo = new THREE.BoxGeometry(0.24, 0.3, 0.24);
+    for (let zone = 0; zone < 3; zone++) this.lampMats.push(new THREE.MeshLambertMaterial({ color: '#59607a', emissive: '#000000' }));
+    for (const l of this.defs.lamps) {
+      const m = new THREE.Mesh(geo, this.lampMats[l.zone]);
+      m.position.set(l.x, l.y, l.z);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffc861', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+      halo.scale.setScalar(2.2);
+      halo.position.copy(m.position);
+      halo.visible = false;
+      this.lampHalos[l.zone].push(halo);
+      this.scene.add(m, halo);
+    }
+  }
+
+  private makeShadow(): THREE.Mesh {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(20,16,40,0.75)');
+    grd.addColorStop(0.6, 'rgba(20,16,40,0.4)');
+    grd.addColorStop(1, 'rgba(20,16,40,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    return m;
+  }
+
+  // ───────────────────────────── Sauvegarde ─────────────────────────────
+  private applySave(animate: boolean): void {
+    const s = this.save;
+    this.cat.setCoat(s.coat);
+    this.cat.setAccessories(s.equipped);
+    for (const c of this.croqs) if (s.croquettes.includes(c.spot.id)) c.hide();
+    for (const c of this.accs) if (s.accessories.includes(c.spot.id)) c.hide();
+    for (const l of this.lanterns) {
+      const lit = s.lanterns.includes(l.def.id);
+      l.setLit(lit, false);
+      if (lit) this.openFog(l.def.opens, false);
+    }
+    this.refreshLamps();
+    const sp = s.pos ?? [this.defs.spawn.x, this.defs.spawn.y, this.defs.spawn.z];
+    this.body.pos = { x: sp[0], y: sp[1], z: sp[2] };
+    this.body.vel = { x: 0, y: 0, z: 0 };
+    this.lastGround = [sp[0], sp[1], sp[2]];
+    this.rig.yaw = s.pos ? s.camYaw : this.defs.spawn.yaw;
+    this.heading = this.rig.yaw + Math.PI;
+    this.rig.snap(sp[0], sp[1], sp[2]);
+    const m = MOOD[Math.min(3, this.litCount())];
+    if (!animate) {
+      this.mood.sat = m.sat;
+      this.mood.near = m.near;
+      this.mood.far = m.far;
+      this.mood.fog.set(m.fog);
+    }
+    this.updateHUD();
+  }
+
+  private persist(): void {
+    this.save.pos = this.lastGround;
+    this.save.camYaw = this.rig.yaw;
+    if (this.state !== 'title' && this.state !== 'naming') this.storageOk = writeSave(this.save) && this.storageOk;
+  }
+
+  private startNew(name: string, coat: string, intro: boolean): void {
+    clearSave();
+    this.save = newSave(name, coat);
+    this.hasSave = true;
+    // Réinitialiser le monde
+    this.boxes.length = 0;
+    this.boxes.push(...this.allBoxes);
+    for (const l of this.lanterns) this.boxes.push({ min: [l.def.x - 0.3, l.def.y, l.def.z - 0.3], max: [l.def.x + 0.3, l.def.y + 1.3, l.def.z + 0.3], solid: true, cam: false });
+    for (const w of Object.values(this.fogWalls)) {
+      const fresh = new FogWall(w.def, mulberry32(42));
+      this.scene.remove(w.group);
+      this.fogWalls[w.def.id] = fresh;
+      this.scene.add(fresh.group);
+    }
+    this.croqs = this.croqs.map((c) => this.replaceCollectible(c, 'croquette'));
+    this.accs = this.accs.map((c) => this.replaceCollectible(c, 'accessoire'));
+    this.applySave(false);
+    writeSave(this.save);
+    this.enterPlay();
+    if (intro) {
+      const n = this.save.catName;
+      this.say(`Oh ! Tu es réveillé, ${n} ! Je suis Lumo, une luciole mécanique.`);
+      this.say('La Brume Grise a éteint les lanternes de Lumibrume. Sans elles, la ville perd ses couleurs…');
+      this.say('Toi seul peux grimper jusqu\'à elles ! Chaque lanterne cache une énigme. Rallumons-les !');
+    }
+  }
+
+  private replaceCollectible(c: Collectible, kind: 'croquette' | 'accessoire'): Collectible {
+    this.scene.remove(c.group);
+    const n = new Collectible(c.spot, kind, kind === 'accessoire' ? this.cat.cloneAccessory(c.spot.id) : undefined);
+    this.scene.add(n.group);
+    return n;
+  }
+
+  // ───────────────────────────── Interface ─────────────────────────────
+  private bindUI(): void {
+    $('btn-continue').addEventListener('click', () => {
+      this.goFullscreen();
+      this.enterPlay();
+    });
+    $('btn-new').addEventListener('click', () => {
+      if (this.hasSave) this.showScreen('confirm');
+      else this.showNaming();
+    });
+    $('btn-confirm-no').addEventListener('click', () => this.showTitle());
+    $('btn-confirm-yes').addEventListener('click', () => this.showNaming());
+
+    // Choix du nom et du pelage
+    let coat = 'roux';
+    const names = ['Moka', 'Pixel', 'Caramel', 'Nuage', 'Filou', 'Saphir'];
+    const input = $<HTMLInputElement>('cat-name');
+    $('name-suggest').innerHTML = names.map((n) => `<button type="button">${n}</button>`).join('');
+    $('name-suggest').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => (input.value = b.textContent ?? '')));
+    const coats = $('coats');
+    coats.innerHTML = Object.entries(COATS).map(([id, c]) => `<button type="button" data-coat="${id}"><i style="background:${c.body}"></i>${c.label}</button>`).join('');
+    const selectCoat = (id: string) => {
+      coat = id;
+      coats.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('sel', b.dataset.coat === id));
+      this.cat.setCoat(id);
+    };
+    coats.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => selectCoat(b.dataset.coat!)));
+    selectCoat('roux');
+    $('naming-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim().replace(/[<>]/g, '').slice(0, 14);
+      if (!name) {
+        input.focus();
+        return;
+      }
+      input.blur();
+      this.goFullscreen();
+      this.startNew(name, coat, true);
+    });
+
+    // Pause
+    $('btn-pause').addEventListener('click', () => this.setState('pause'));
+    $('btn-resume').addEventListener('click', () => this.setState('play'));
+    $('btn-quit').addEventListener('click', () => {
+      this.persist();
+      this.showTitle();
+    });
+    $('btn-help').addEventListener('click', () => this.showScreen('help'));
+    $('btn-help-close').addEventListener('click', () => this.setState('pause'));
+    $('btn-wardrobe').addEventListener('click', () => {
+      this.renderWardrobe();
+      this.showScreen('wardrobe');
+    });
+    $('btn-wardrobe-close').addEventListener('click', () => this.setState('pause'));
+
+    $('dialog').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.nextDialog();
+    });
+  }
+
+  private goFullscreen(): void {
+    if (!this.input.touchMode) return;
+    const el = document.documentElement;
+    el.requestFullscreen?.().then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
+  }
+
+  private showScreen(id: string | null): void {
+    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm']) $(s).hidden = s !== id;
+  }
+
+  private showTitle(): void {
+    this.state = 'title';
+    this.showScreen('title');
+    $('btn-continue').hidden = !this.hasSave;
+    if (this.hasSave) $('btn-continue').textContent = `Continuer avec ${this.save.catName}`;
+    $('storage-warn').hidden = this.storageOk;
+    $('hud').hidden = true;
+    $('touch').hidden = true;
+    $('prompt').hidden = true;
+    $('dialog').hidden = true;
+  }
+
+  private showNaming(): void {
+    this.state = 'naming';
+    this.showScreen('naming');
+    $<HTMLInputElement>('cat-name').value = '';
+  }
+
+  private enterPlay(): void {
+    this.setState('play');
+    this.cat.setCoat(this.save.coat);
+    if (params.exo && !this.practice) {
+      const s = (['francais', 'maths', 'anglais'] as Subject[]).find((x) => x === params.exo) ?? 'francais';
+      this.practice = true;
+      this.openExercise(s, 'Entraînement', null);
+    }
+  }
+
+  private setState(s: State): void {
+    this.state = s;
+    this.showScreen(s === 'pause' ? 'pause' : null);
+    $('hud').hidden = s !== 'play' && s !== 'pause';
+    this.input.enabled = s === 'play';
+    if (s !== 'play') this.input.resetTouches();
+    if (s === 'pause') this.renderPauseStats();
+    this.updateTouchUI();
+    this.updateHUD();
+  }
+
+  private updateTouchUI(): void {
+    $('touch').hidden = !(this.input.touchMode && this.state === 'play');
+  }
+
+  private renderPauseStats(): void {
+    const s = this.save;
+    const min = Math.round((s.playtime[todayKey()] ?? 0) / 60);
+    $('pause-stats').textContent = `${s.catName} a trouvé ${s.croquettes.length} croquette${s.croquettes.length > 1 ? 's' : ''} sur ${this.croqs.length}, rallumé ${s.lanterns.length} lanterne${s.lanterns.length > 1 ? 's' : ''} sur 3. Temps de jeu aujourd'hui : ${min} min.`;
+  }
+
+  private renderWardrobe(): void {
+    const s = this.save;
+    const list = $('wardrobe-list');
+    list.innerHTML = '';
+    for (const [id, a] of Object.entries(ACCESSORIES)) {
+      const owned = s.accessories.includes(id);
+      const row = document.createElement('div');
+      row.className = 'ward-item' + (owned ? '' : ' locked');
+      row.innerHTML = '<div><b></b><span></span></div>';
+      row.querySelector('b')!.textContent = owned ? a.label : '???';
+      row.querySelector('span')!.textContent = owned ? a.desc : 'Pas encore trouvé…';
+      if (owned) {
+        const on = s.equipped.includes(id);
+        const b = document.createElement('button');
+        b.textContent = on ? 'Retirer' : 'Porter';
+        b.className = on ? 'on' : '';
+        b.addEventListener('click', () => {
+          this.toggleEquip(id);
+          this.renderWardrobe();
+        });
+        row.append(b);
+      }
+      list.append(row);
+    }
+  }
+
+  private toggleEquip(id: string, force?: boolean): void {
+    const s = this.save;
+    const on = force ?? !s.equipped.includes(id);
+    const slot = ACCESSORIES[id].slot;
+    s.equipped = s.equipped.filter((e) => e !== id && (!on || ACCESSORIES[e]?.slot !== slot));
+    if (on) s.equipped.push(id);
+    this.cat.setAccessories(s.equipped);
+    this.persist();
+  }
+
+  private litCount(): number {
+    return this.save.lanterns.length;
+  }
+
+  private updateHUD(): void {
+    $('c-croq').querySelector('span')!.textContent = `${this.save.croquettes.length}/${this.croqs.length}`;
+    $('c-lant').querySelector('span')!.textContent = `${this.litCount()}/3`;
+    $('objective').textContent = OBJECTIVES[Math.min(3, this.litCount())];
+  }
+
+  private bump(id: string): void {
+    const el = $(id);
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+
+  private toast(title: string, sub = ''): void {
+    const t = $('toast');
+    t.innerHTML = '<span></span><small></small>';
+    t.querySelector('span')!.textContent = title;
+    t.querySelector('small')!.textContent = sub;
+    t.hidden = false;
+    this.toastTimer = 3;
+  }
+
+  private say(text: string): void {
+    this.dialogQueue.push(text);
+    if ($('dialog').hidden) this.nextDialog();
+  }
+
+  private nextDialog(): void {
+    const text = this.dialogQueue.shift();
+    const d = $('dialog');
+    if (!text) {
+      d.hidden = true;
+      return;
+    }
+    d.querySelector('p')!.textContent = text;
+    d.hidden = false;
+    this.dialogTimer = Math.max(4.5, text.length * 0.065);
+  }
+
+  // ───────────────────────────── Exercices et lanternes ─────────────────────────────
+  private openExercise(subject: Subject, title: string, lantern: Lantern | null): void {
+    this.setState('exo');
+    $('prompt').hidden = true;
+    this.exercise.start(subject, title, (ok) => {
+      this.setState('play');
+      if (ok && lantern) this.lightLantern(lantern);
+      else if (!ok && lantern) this.say('Pas grave ! Reviens quand tu veux : la lanterne t\'attendra.');
+      else if (ok) this.toast('Entraînement réussi !');
+      this.persist();
+    });
+  }
+
+  private lightLantern(l: Lantern): void {
+    if (this.save.lanterns.includes(l.def.id)) return;
+    this.save.lanterns.push(l.def.id);
+    l.setLit(true, true);
+    this.openFog(l.def.opens, true);
+    this.refreshLamps();
+    this.updateHUD();
+    this.bump('c-lant');
+    this.toast(`${l.def.title} rallumée !`, 'La brume recule…');
+    const n = this.save.catName;
+    if (l.def.id === 'l1') {
+      this.say('Elle brille ! Regarde, la brume recule vers le nord…');
+      this.say('Le passage vers la Cour des Horlogers est ouvert. Trouvons la Lanterne des Nombres !');
+    } else if (l.def.id === 'l2') {
+      this.say('Les nombres dansent de nouveau ! La brume a quitté le pied de la Tour de l\'Horloge.');
+      this.say('Grimpe tout en haut : la Lanterne des Voyageurs nous attend.');
+    } else if (l.def.id === 'l3') {
+      this.say(`Regarde, ${n} ! Là-bas, sur la mer… le Grand Phare !`);
+      this.say('Il est éteint lui aussi. Ce sera notre prochain voyage. En attendant, voici un cadeau : le Grelot doré !');
+      if (!this.save.accessories.includes('grelot')) {
+        this.save.accessories.push('grelot');
+        this.toggleEquip('grelot', true);
+      }
+    }
+    this.persist();
+  }
+
+  private openFog(id: string | null, animate: boolean): void {
+    if (!id) return;
+    this.fogWalls[id]?.clear(animate);
+    for (let i = this.boxes.length - 1; i >= 0; i--) if (this.boxes[i].tag === id) this.boxes.splice(i, 1);
+  }
+
+  private refreshLamps(): void {
+    this.lampMats.forEach((m, zone) => {
+      const on = this.save.lanterns.includes(`l${zone + 1}`);
+      m.emissive.set(on ? '#ffb733' : '#000000');
+      m.color.set(on ? '#ffe3a1' : '#59607a');
+      this.lampHalos[zone].forEach((h) => (h.visible = on));
+    });
+    this.beam.visible = this.save.lanterns.includes('l3');
+  }
+
+  // ───────────────────────────── Boucle ─────────────────────────────
+  private resize(): void {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = w / h < 1.2 ? 70 : 60;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private frame(): void {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - (this.lastFrame || now)) / 1000);
+    this.lastFrame = now;
+    this.time += dt;
+    this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
+
+    this.input.update(dt);
+    const ev = this.input.consume();
+
+    if (this.state === 'play') this.updatePlay(dt, ev);
+    else if (this.state === 'title' || this.state === 'naming') this.updateTitleCam(dt);
+    else if (ev.pause && this.state === 'pause') this.setState('play');
+
+    if (this.state === 'play' || this.state === 'exo') this.trackTime(dt);
+    this.updateWorld(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.adaptQuality(dt);
+  }
+
+  private updateTitleCam(dt: number): void {
+    const t = this.time;
+    this.camera.position.set(1.5 + Math.sin(t * 0.08) * 1.8, 6.8 + Math.sin(t * 0.15) * 0.4, 10.5);
+    this.camera.lookAt(-2 + Math.sin(t * 0.05) * 2, 2.6, -5);
+    // le chat attend sur la place
+    this.cat.root.position.set(this.body.pos.x, this.body.pos.y, this.body.pos.z);
+    this.cat.root.rotation.y = this.heading;
+    this.cat.animate(dt, 0, true, 0, 0);
+  }
+
+  private updatePlay(dt: number, ev: ReturnType<Input['consume']>): void {
+    if (ev.pause) {
+      this.setState('pause');
+      return;
+    }
+    // Déplacement relatif à la caméra
+    const b = this.rig.basis();
+    const mv = this.input.move;
+    const wx = b.rx * mv.x + b.fx * mv.y;
+    const wz = b.rz * mv.x + b.fz * mv.y;
+    if (ev.jump) this.body.requestJump();
+    this.body.update(dt, wx, wz);
+    const p = this.body.pos;
+    if (p.y < -5) {
+      // sécurité : retour au dernier sol sûr
+      [p.x, p.y, p.z] = this.lastGround;
+      this.body.vel = { x: 0, y: 0, z: 0 };
+    }
+    if (this.body.onGround && this.body.landImpact === 0) this.lastGround = [p.x, p.y, p.z];
+
+    const wishLen = Math.hypot(wx, wz);
+    if (wishLen > 0.1) {
+      const target = Math.atan2(wx, wz);
+      let d = target - this.heading;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.heading += d * Math.min(1, dt * 12);
+    }
+    const speed = Math.hypot(this.body.vel.x, this.body.vel.z) / 5.2;
+    this.cat.root.position.set(p.x, p.y, p.z);
+    this.cat.root.rotation.y = this.heading;
+    this.cat.animate(dt, speed, this.body.onGround, this.body.vel.y, this.body.landImpact);
+
+    // Caméra : recentrage doux si le chat avance « vers l'avant »
+    const forwardness = wishLen > 0.1 ? (b.fx * wx + b.fz * wz) / wishLen : 0;
+    const follow = this.input.sinceLook > 1.5 ? Math.max(0, forwardness) * Math.min(1, speed) * 0.7 : 0;
+    this.rig.update(dt, p, ev.look, ev.zoom, { heading: this.heading, amount: follow });
+
+    // Ombre sous le chat
+    const gy = this.body.groundBelow();
+    const hgt = p.y - gy;
+    this.shadow.position.set(p.x, gy + 0.02, p.z);
+    this.shadow.scale.setScalar(Math.max(0.35, 0.75 - hgt * 0.06));
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.3, 1 - hgt * 0.08);
+    this.shadow.visible = gy > -40;
+
+    this.checkPickups();
+    this.checkHints();
+    this.checkLanterns(ev.act);
+    this.debugKeys();
+    if (!$('dialog').hidden) {
+      this.dialogTimer -= dt;
+      if (this.dialogTimer <= 0) this.nextDialog();
+    }
+  }
+
+  private checkPickups(): void {
+    const p = this.body.pos;
+    const cy = p.y + 0.25;
+    for (const c of this.croqs) {
+      if (c.taken) continue;
+      const s = c.spot;
+      if (Math.hypot(s.x - p.x, s.z - p.z) < 0.6 && Math.abs(s.y + 0.1 - cy) < 0.6) {
+        c.take();
+        this.save.croquettes.push(s.id);
+        this.updateHUD();
+        this.bump('c-croq');
+        if (this.save.croquettes.length === this.croqs.length) this.toast('Toutes les croquettes !', `${this.save.catName} est un vrai explorateur.`);
+        this.persist();
+      }
+    }
+    for (const c of this.accs) {
+      if (c.taken) continue;
+      const s = c.spot;
+      if (Math.hypot(s.x - p.x, s.z - p.z) < 0.7 && Math.abs(s.y + 0.1 - cy) < 0.7) {
+        c.take();
+        this.save.accessories.push(s.id);
+        this.toggleEquip(s.id, true);
+        this.toast(`Trouvé : ${ACCESSORIES[s.id].label} !`, 'À changer dans la Garde-robe (menu pause).');
+        this.persist();
+      }
+    }
+  }
+
+  private checkHints(): void {
+    const p = this.body.pos;
+    for (const h of this.defs.hints) {
+      if (this.save.flags.includes(h.id)) continue;
+      if (h.needUnlit && this.save.lanterns.includes(h.needUnlit)) continue;
+      if (h.needLit && !this.save.lanterns.includes(h.needLit)) continue;
+      if (Math.hypot(h.x - p.x, h.z - p.z) < h.r && Math.abs(p.y - h.y) < 1.5) {
+        this.save.flags.push(h.id);
+        this.say(h.text);
+      }
+    }
+  }
+
+  private checkLanterns(act: boolean): void {
+    const p = this.body.pos;
+    let best: Lantern | null = null;
+    let bestD = 1.9;
+    for (const l of this.lanterns) {
+      if (l.lit) continue;
+      const d = Math.hypot(l.def.x - p.x, l.def.z - p.z);
+      const dy = p.y - l.def.y;
+      if (d < bestD && dy > -0.6 && dy < 1.2) {
+        best = l;
+        bestD = d;
+      }
+    }
+    this.nearLantern = best;
+    const prompt = $('prompt');
+    const actBtn = $('btn-act');
+    if (best) {
+      const v = new THREE.Vector3(best.def.x, best.def.y + 2.5, best.def.z).project(this.camera);
+      prompt.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
+      prompt.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+      prompt.querySelector('.label')!.textContent = 'Rallumer la lanterne';
+      prompt.hidden = v.z > 1;
+      actBtn.hidden = false;
+      actBtn.querySelector('span')!.textContent = 'Rallumer';
+      if (act) this.openExercise(best.def.subject, best.def.title, best);
+    } else {
+      prompt.hidden = true;
+      actBtn.hidden = true;
+    }
+  }
+
+  private debugKeys(): void {
+    if (!params.debug) return;
+    const p = this.body.pos;
+    $('debug').textContent = `FPS ${this.fps.toFixed(0)}  ×${this.pixelRatio}\npos ${p.x.toFixed(1)} ${p.y.toFixed(2)} ${p.z.toFixed(1)}  sol:${this.body.onGround ? 'oui' : 'non'}\nL: allumer la suivante  T: aller à la suivante`;
+  }
+
+  private debugAction(key: string): void {
+    if (!params.debug || this.state !== 'play') return;
+    const next = this.lanterns.find((l) => !l.lit);
+    if (!next) return;
+    if (key === 'KeyL') this.lightLantern(next);
+    if (key === 'KeyT') {
+      this.body.pos = { x: next.def.x + 1.2, y: next.def.y + 0.1, z: next.def.z };
+      this.body.vel = { x: 0, y: 0, z: 0 };
+      this.rig.snap(next.def.x + 1.2, next.def.y, next.def.z);
+    }
+  }
+
+  private trackTime(dt: number): void {
+    if (document.hidden) return;
+    this.playAcc += dt;
+    if (this.playAcc >= 1) {
+      addPlaytime(this.save, Math.floor(this.playAcc));
+      this.playAcc -= Math.floor(this.playAcc);
+    }
+    this.saveTimer += dt;
+    if (this.saveTimer > 10) {
+      this.saveTimer = 0;
+      this.persist();
+    }
+  }
+
+  private updateWorld(dt: number): void {
+    // Ambiance qui évolue doucement vers celle du nombre de lanternes allumées
+    const m = MOOD[Math.min(3, this.litCount())];
+    const k = Math.min(1, dt * 0.6);
+    this.mood.sat += (m.sat - this.mood.sat) * k;
+    this.mood.near += (m.near - this.mood.near) * k;
+    this.mood.far += (m.far - this.mood.far) * k;
+    this.mood.fog.lerp(new THREE.Color(m.fog), k);
+    worldSat.value = this.mood.sat;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = this.mood.near;
+    fog.far = this.mood.far;
+    fog.color.copy(this.mood.fog);
+    this.renderer.setClearColor(this.mood.fog);
+
+    this.sky.position.copy(this.camera.position);
+    this.sun.position.copy(this.camera.position).add(new THREE.Vector3(-420, 70, 160));
+    this.sun.material.opacity = 0.35 + this.mood.sat * 0.6;
+    if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
+
+    const p = this.body.pos;
+    for (const l of this.lanterns) l.update(dt, l === this.nearLantern);
+    for (const c of this.croqs) if (c.group.visible) c.update(dt);
+    for (const c of this.accs) if (c.group.visible) c.update(dt);
+    for (const w of Object.values(this.fogWalls)) w.update(dt, this.time);
+    this.lumo.update(dt, new THREE.Vector3(p.x, p.y, p.z), this.heading, this.camera.position);
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) $('toast').hidden = true;
+    }
+  }
+
+  /** Si la tablette peine, on réduit la résolution de rendu. */
+  private adaptQuality(dt: number): void {
+    if (this.perf.checked || this.state !== 'play') return;
+    this.perf.frames++;
+    this.perf.time += dt;
+    if (this.perf.time > 4) {
+      this.perf.checked = true;
+      const avg = this.perf.frames / this.perf.time;
+      if (avg < 40 && this.pixelRatio > 1) {
+        this.pixelRatio = 1;
+        this.renderer.setPixelRatio(1);
+        this.resize();
+      }
+    }
+  }
+
+  /** Raccourcis de test (avec #debug ou ?debug). */
+  installDebug(): void {
+    addEventListener('keydown', (e) => this.debugAction(e.code));
+  }
+}

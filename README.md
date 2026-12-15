@@ -1,3 +1,8 @@
+# Jeux
+
+- **Roma City & War** : city-builder romain (ci-dessous).
+- **[Lumibrume](lumibrume/README.md)** : jeu éducatif d'exploration 3D pour le CM2 (dossier `lumibrume/`).
+
 # Roma City & War
 
 City-builder romain en 3D (vue isométrique et vue immersive), inspiré des classiques du genre de la fin des années 90.

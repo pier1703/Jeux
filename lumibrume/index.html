@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#262446" />
+  <title>Lumibrume</title>
+  <meta name="claude:search" content="Lumibrume est un jeu d'exploration en 3D où l'on dirige un petit chat agile sur les toits d'une ville portuaire envahie par la brume. On saute de caisse en auvent, on trouve des croquettes et des accessoires cachés, et on rallume des lanternes en réussissant des exercices de CM2 en français, maths et anglais. Style low-poly coloré au crépuscule, jouable au tactile et au clavier." />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene"></canvas>
+
+    <!-- Interface de jeu -->
+    <div id="hud" hidden>
+      <div class="counters">
+        <div class="pill" id="c-croq" title="Croquettes">
+          <svg viewBox="0 0 32 20" aria-hidden="true"><ellipse cx="13" cy="10" rx="10" ry="7" fill="#d98b3a"/><path d="M22 10 L31 3 L31 17 Z" fill="#d98b3a"/><circle cx="8" cy="8.5" r="1.6" fill="#3b2a1a"/></svg>
+          <span>0/0</span>
+        </div>
+        <div class="pill" id="c-lant" title="Lanternes rallumées">
+          <svg viewBox="0 0 20 28" aria-hidden="true"><path d="M4 7 L16 7 L14 21 L6 21 Z" fill="#ffcf5c"/><path d="M3 7 L10 1 L17 7 Z M5 21 H15 V24 H5 Z" fill="#3b3548"/></svg>
+          <span>0/3</span>
+        </div>
+      </div>
+      <div id="objective"></div>
+      <button id="btn-pause" class="round" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1.5"/><rect x="12" y="3" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+
+    <div id="prompt" hidden><span class="key">E</span><span class="label">Allumer</span></div>
+
+    <div id="touch" hidden>
+      <div id="stick-base"><div id="stick-knob"></div></div>
+      <div class="stick-hint">Glisse ici pour marcher</div>
+      <button id="btn-act" class="touch-btn" hidden aria-label="Interagir"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="20" r="6.5"/><circle cx="7.5" cy="13" r="3.3"/><circle cx="12.5" cy="7.5" r="3.3"/><circle cx="19.5" cy="7.5" r="3.3"/><circle cx="24.5" cy="13" r="3.3"/></svg><span>Allumer</span></button>
+      <button id="btn-jump" class="touch-btn" aria-label="Sauter"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 L27 16 H20 V27 H12 V16 H5 Z"/></svg><span>Sauter</span></button>
+    </div>
+
+    <div id="dialog" hidden><div class="who"><i></i>Lumo</div><p></p></div>
+    <div id="toast" hidden></div>
+    <div id="debug" hidden></div>
+
+    <!-- Écran titre -->
+    <section id="title" class="screen">
+      <div class="card title-card">
+        <h1>Lumibrume</h1>
+        <p class="sub">Les Lanternes du Vieux Port</p>
+        <p class="story">La Brume Grise a éteint les lanternes de la ville. Un petit chat agile et Lumo, la luciole mécanique, vont les rallumer une à une.</p>
+        <div class="actions">
+          <button id="btn-continue" class="primary" hidden>Continuer</button>
+          <button id="btn-new" class="primary">Nouvelle partie</button>
+        </div>
+        <p class="small" id="storage-warn" hidden>Attention : ce navigateur ne permet pas d'enregistrer la partie.</p>
+      </div>
+    </section>
+
+    <!-- Choix du nom -->
+    <section id="naming" class="screen" hidden>
+      <form class="card" id="naming-form">
+        <h2>Ton chat se réveille sur les quais…</h2>
+        <label for="cat-name">Comment s'appelle-t-il ?</label>
+        <input id="cat-name" maxlength="14" autocomplete="off" placeholder="Son nom" required />
+        <div class="suggest" id="name-suggest"></div>
+        <p class="label">Son pelage</p>
+        <div class="coats" id="coats"></div>
+        <button class="primary" type="submit">C'est parti !</button>
+      </form>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="screen" hidden>
+      <div class="card">
+        <h2>Pause</h2>
+        <p class="pause-stats" id="pause-stats"></p>
+        <div class="actions column">
+          <button class="primary" id="btn-resume">Reprendre</button>
+          <button id="btn-wardrobe">Garde-robe</button>
+          <button id="btn-help">Commandes</button>
+          <button id="btn-quit">Retour au titre</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="wardrobe" class="screen" hidden>
+      <div class="card">
+        <h2>Garde-robe</h2>
+        <div id="wardrobe-list"></div>
+        <button class="primary" id="btn-wardrobe-close">Fermer</button>
+      </div>
+    </section>
+
+    <section id="help" class="screen" hidden>
+      <div class="card help">
+        <h2>Commandes</h2>
+        <table>
+          <tr><th></th><th>Tablette</th><th>Ordinateur</th></tr>
+          <tr><td>Marcher</td><td>glisser à gauche</td><td>Z Q S D ou flèches</td></tr>
+          <tr><td>Caméra</td><td>glisser à droite</td><td>glisser la souris, molette</td></tr>
+          <tr><td>Sauter</td><td>bouton Sauter</td><td>Espace</td></tr>
+          <tr><td>Agir</td><td>bouton qui apparaît</td><td>E ou Entrée</td></tr>
+          <tr><td>Pause</td><td>bouton en haut</td><td>Échap ou P</td></tr>
+        </table>
+        <p class="small">Astuce : un chat s'agrippe aux rebords. Si tu sautes un peu court, il se hisse tout seul !</p>
+        <button class="primary" id="btn-help-close">Fermer</button>
+      </div>
+    </section>
+
+    <section id="confirm" class="screen" hidden>
+      <div class="card">
+        <h2>Nouvelle partie ?</h2>
+        <p>La progression actuelle sera effacée.</p>
+        <div class="actions">
+          <button id="btn-confirm-no">Annuler</button>
+          <button class="primary danger" id="btn-confirm-yes">Effacer et recommencer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exercice -->
+    <section id="exo" class="screen" hidden>
+      <div class="card exo-card">
+        <header>
+          <span class="exo-subject"></span>
+          <h2 class="exo-title"></h2>
+          <div class="exo-dots"></div>
+          <button class="exo-close round" aria-label="Fermer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        </header>
+        <p class="exo-notion"></p>
+        <p class="exo-prompt"></p>
+        <div class="exo-answers"></div>
+        <div class="exo-feedback" hidden></div>
+      </div>
+    </section>
+
+    <div id="loading">Chargement de Lumibrume…</div>
+  </div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
