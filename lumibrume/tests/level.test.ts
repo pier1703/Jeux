@@ -71,6 +71,12 @@ describe('parcours du Vieux Port', () => {
     const last = ledgeTops[11];
     route([[-2.6, 0, -17.9], ...ledgeTops, [last[0] + 1.6, 11.7, last[2]], [0, 11.7, -21]]);
   });
+  it('Capitainerie : benne, climatiseurs, toit (Lanterne des Voyageurs)', () => {
+    route([[5.2, 0, -19.2], [6.4, 1.1, -20.5], [6.6, 2.2, -22.5], [6.6, 3.3, -24.5], [8.2, 4.0, -24.5], [10, 4.0, -22.5]]);
+  });
+  it('quatre lanternes, une par matière plus une mélangée', () => {
+    expect(defs.lanterns.map((l) => l.subject)).toEqual(['francais', 'maths', 'anglais', 'mixte']);
+  });
   it('les lanternes sont posées sur une surface', () => {
     for (const l of defs.lanterns) {
       const support = builder.boxes.some((b) => Math.abs(b.max[1] - l.y) < 0.02 && l.x > b.min[0] && l.x < b.max[0] && l.z > b.min[2] && l.z < b.max[2]);

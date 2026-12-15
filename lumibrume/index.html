@@ -20,7 +20,7 @@
         </div>
         <div class="pill" id="c-lant" title="Lanternes rallumées">
           <svg viewBox="0 0 20 28" aria-hidden="true"><path d="M4 7 L16 7 L14 21 L6 21 Z" fill="#ffcf5c"/><path d="M3 7 L10 1 L17 7 Z M5 21 H15 V24 H5 Z" fill="#3b3548"/></svg>
-          <span>0/3</span>
+          <span>0/4</span>
         </div>
       </div>
       <div id="objective"></div>
@@ -50,6 +50,7 @@
           <button id="btn-continue" class="primary" hidden>Continuer</button>
           <button id="btn-new" class="primary">Nouvelle partie</button>
         </div>
+        <button id="btn-parent-title" class="link">Espace parent</button>
         <p class="small" id="storage-warn" hidden>Attention : ce navigateur ne permet pas d'enregistrer la partie.</p>
       </div>
     </section>
@@ -76,6 +77,7 @@
           <button class="primary" id="btn-resume">Reprendre</button>
           <button id="btn-wardrobe">Garde-robe</button>
           <button id="btn-help">Commandes</button>
+          <button id="btn-parent-pause">Espace parent</button>
           <button id="btn-quit">Retour au titre</button>
         </div>
       </div>
@@ -129,6 +131,48 @@
         <p class="exo-prompt"></p>
         <div class="exo-answers"></div>
         <div class="exo-feedback" hidden></div>
+      </div>
+    </section>
+
+    <!-- Pause conseillée -->
+    <section id="break" class="screen" hidden>
+      <div class="card">
+        <h2>Petite pause !</h2>
+        <p id="break-text"></p>
+        <ul class="tips"><li>Regarde au loin par la fenêtre pendant 20 secondes.</li><li>Étire-toi comme un chat : le dos rond, puis les pattes en avant !</li><li>Bois un verre d'eau.</li></ul>
+        <button class="primary" id="btn-break" disabled>Reprendre</button>
+      </div>
+    </section>
+
+    <!-- Limite du jour -->
+    <section id="limit" class="screen" hidden>
+      <div class="card">
+        <h2>C'est fini pour aujourd'hui !</h2>
+        <p id="limit-text"></p>
+        <div class="actions">
+          <button id="btn-limit-title">Retour au titre</button>
+          <button id="btn-limit-code" class="primary">Code parent : +30 min</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Code parent -->
+    <section id="gate" class="screen" hidden>
+      <div class="card gate-card">
+        <h2 id="gate-title">Espace parent</h2>
+        <p class="small">Saisissez le code parent à 4 chiffres.</p>
+        <div id="gate-dots" class="gate-dots"></div>
+        <p id="gate-msg" class="gate-msg"></p>
+        <div id="gate-pad" class="gate-pad"></div>
+        <button id="gate-cancel">Annuler</button>
+      </div>
+    </section>
+
+    <!-- Espace parent -->
+    <section id="parent" class="screen" hidden>
+      <div class="card parent-card">
+        <header><h2>Espace parent</h2><button id="parent-close" class="round" aria-label="Fermer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15" stroke-width="2.6" stroke-linecap="round"/></svg></button></header>
+        <div id="parent-body"></div>
       </div>
     </section>
 

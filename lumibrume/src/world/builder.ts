@@ -26,7 +26,12 @@ export function makePrism(w: number, h: number, len: number): THREE.BufferGeomet
   return g;
 }
 
+/** Matière d'une surface : motif dessiné par le shader du décor (voir material.ts). */
+export const PAT = { crepi: 0, paves: 1, tuiles: 2, bois: 3, briques: 4, metal: 5, lumiere: 6, lisse: 7 } as const;
+export type Pat = (typeof PAT)[keyof typeof PAT];
+
 export interface BoxOpts {
+  pat?: Pat;
   solid?: boolean;
   cam?: boolean;
   visible?: boolean;
@@ -36,16 +41,19 @@ export interface BoxOpts {
 export class WorldBuilder {
   readonly boxes: Box[] = [];
   private parts: THREE.BufferGeometry[] = [];
+  /** Matière par défaut selon la couleur (évite de la préciser partout). */
+  patFor: ((color: string) => Pat | undefined) | null = null;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
 
   /** Ajoute une géométrie au maillage statique. */
-  add(geo: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation): void {
+  add(geo: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation, pat: Pat = 0): void {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()) as THREE.BufferGeometry;
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(matrix);
+    if (pat === 0 && this.patFor && typeof color === 'string') pat = this.patFor(color.toLowerCase()) ?? 0;
     const c = new THREE.Color(color);
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
@@ -55,6 +63,7 @@ export class WorldBuilder {
       arr[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    g.setAttribute('pat', new THREE.BufferAttribute(new Float32Array(n).fill(pat), 1));
     this.parts.push(g);
   }
 
@@ -69,14 +78,14 @@ export class WorldBuilder {
         this.q.identity(),
         new THREE.Vector3(bx - ax, by - ay, bz - az),
       );
-      this.add(UNIT_BOX, this.m, color);
+      this.add(UNIT_BOX, this.m, color, o.pat ?? 0);
     }
     if (o.solid !== false) this.collider(ax, ay, az, bx, by, bz, o);
   }
 
   /** Décor seul (pas de collision). */
-  deco(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: THREE.ColorRepresentation): void {
-    this.box(x0, y0, z0, x1, y1, z1, color, { solid: false });
+  deco(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: THREE.ColorRepresentation, pat: Pat = 0): void {
+    this.box(x0, y0, z0, x1, y1, z1, color, { solid: false, pat });
   }
 
   collider(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, o: BoxOpts = {}): Box {
@@ -92,21 +101,43 @@ export class WorldBuilder {
   }
 
   /** Forme quelconque posée en (x,y,z), tournée (rx,ry,rz), mise à l'échelle. */
-  shape(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: THREE.ColorRepresentation, rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]): void {
+  shape(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: THREE.ColorRepresentation, rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1], pat: Pat = 0): void {
     this.e.set(rot[0], rot[1], rot[2]);
     this.m.compose(new THREE.Vector3(x, y, z), this.q.setFromEuler(this.e), new THREE.Vector3(...scale));
-    this.add(geo, this.m, color);
+    this.add(geo, this.m, color, pat);
   }
 
-  build(material: THREE.Material): THREE.Mesh {
-    const merged = mergeGeometries(this.parts, false);
-    if (!merged) throw new Error('Fusion du décor impossible');
-    merged.computeBoundingSphere();
+  /**
+   * Fusionne le décor par quartiers (cases de 18 m) : la caméra et l'ombre ne dessinent
+   * que les quartiers visibles.
+   */
+  build(material: THREE.Material): THREE.Group {
+    const cell = 18;
+    const buckets = new Map<string, THREE.BufferGeometry[]>();
+    const box = new THREE.Box3();
+    const c = new THREE.Vector3();
+    for (const p of this.parts) {
+      box.setFromBufferAttribute(p.attributes.position as THREE.BufferAttribute);
+      box.getCenter(c);
+      const big = box.max.x - box.min.x > cell * 2 || box.max.z - box.min.z > cell * 2;
+      const key = big ? 'big' : `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(p);
+    }
+    const group = new THREE.Group();
+    for (const parts of buckets.values()) {
+      const merged = mergeGeometries(parts, false);
+      if (!merged) throw new Error('Fusion du décor impossible');
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
     for (const p of this.parts) p.dispose();
     this.parts = [];
-    const mesh = new THREE.Mesh(merged, material);
-    mesh.matrixAutoUpdate = false;
-    return mesh;
+    return group;
   }
 }
 

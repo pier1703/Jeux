@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATORS, numberMatches, pickQuestion, setRandom } from '../src/edu/questions';
 import { CatBody, PHYS, type Box } from '../src/physics';
-import { migrate, newSave, recordAnswer, SUBJECTS } from '../src/save';
+import { lastDays, migrate, migrateProfile, newProfile, recordAnswer, remainingToday, SUBJECTS, todayKey } from '../src/save';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({ min: [x0, y0, z0], max: [x1, y1, z1], solid: true, cam: true });
 const ground = box(-50, -1, -50, 50, 0, 50);
@@ -116,13 +116,12 @@ describe('physique du chat', () => {
   });
 });
 
-describe('sauvegarde', () => {
+describe('sauvegarde et profil parent', () => {
   it('complète une sauvegarde partielle', () => {
     const s = migrate({ catName: 'Moka', lanterns: ['l1'], pos: [1, 2, 'x'] });
     expect(s?.catName).toBe('Moka');
     expect(s?.lanterns).toEqual(['l1']);
     expect(s?.pos).toBeNull();
-    expect(s?.stats.maths).toEqual({});
   });
 
   it('refuse une sauvegarde invalide', () => {
@@ -130,11 +129,55 @@ describe('sauvegarde', () => {
     expect(migrate({ foo: 1 })).toBeNull();
   });
 
+  it('code parent 1703 par défaut, 1 h par jour, pause toutes les 30 min', () => {
+    const p = newProfile();
+    expect(p.code).toBe('1703');
+    expect(p.dailyLimitMin).toBe(60);
+    expect(p.breakMin).toBe(30);
+  });
+
+  it('reprend les résultats d\'une ancienne sauvegarde', () => {
+    const p = migrateProfile(null, { catName: 'Moka', stats: { maths: { Division: { ok: 2, ko: 1 } } }, playtime: { '2026-12-14': 300 } });
+    expect(p.stats.maths.Division).toEqual({ ok: 2, ko: 1 });
+    expect(p.playtime['2026-12-14']).toBe(300);
+    expect(p.code).toBe('1703');
+  });
+
+  it('refuse un code invalide', () => {
+    expect(migrateProfile({ code: 'abcd' }).code).toBe('1703');
+    expect(migrateProfile({ code: '0042' }).code).toBe('0042');
+  });
+
   it('enregistre les erreurs et limite leur nombre', () => {
-    const s = newSave('Pixel', 'gris');
-    for (let i = 0; i < 40; i++) recordAnswer(s, 'maths', 'Division', false, 'q', '1', '2');
-    recordAnswer(s, 'maths', 'Division', true, 'q', '2', '2');
-    expect(s.stats.maths.Division).toEqual({ ok: 1, ko: 40 });
-    expect(s.errors.length).toBe(30);
+    const p = newProfile();
+    for (let i = 0; i < 40; i++) recordAnswer(p, 'maths', 'Division', false, 'q', '1', '2');
+    recordAnswer(p, 'maths', 'Division', true, 'q', '2', '2');
+    expect(p.stats.maths.Division).toEqual({ ok: 1, ko: 40 });
+    expect(p.errors.length).toBe(30);
+  });
+
+  it('calcule le temps restant avec le bonus parent', () => {
+    const p = newProfile();
+    const d = new Date(2026, 11, 15, 10);
+    p.playtime[todayKey(d)] = 59 * 60;
+    expect(remainingToday(p, d)).toBe(60);
+    p.playtime[todayKey(d)] = 61 * 60;
+    expect(remainingToday(p, d)).toBeLessThan(0);
+    p.bonus[todayKey(d)] = 30;
+    expect(remainingToday(p, d)).toBe(29 * 60);
+    p.dailyLimitMin = 0;
+    expect(remainingToday(p, d)).toBe(Infinity);
+  });
+
+  it('résume les 7 derniers jours', () => {
+    const p = newProfile();
+    const d = new Date(2026, 11, 15, 10);
+    p.playtime['2026-12-15'] = 1200;
+    p.playtime['2026-12-09'] = 600;
+    p.playtime['2026-12-08'] = 9999;
+    const days = lastDays(p, 7, d);
+    expect(days.length).toBe(7);
+    expect(days[6]).toMatchObject({ key: '2026-12-15', minutes: 20 });
+    expect(days[0]).toMatchObject({ key: '2026-12-09', minutes: 10 });
   });
 });

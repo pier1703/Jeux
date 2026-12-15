@@ -1,6 +1,7 @@
 // Objets animés : lanternes, croquettes, accessoires à trouver, murs de brume, Lumo la luciole.
 import * as THREE from 'three';
-import type { FogDef, LanternDef, Spot } from './level';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { FogDef, LanternDef, Puddle, SignDef, Spot } from './level';
 
 /** Uniforme partagé : saturation des couleurs du monde (0 = gris, 1 = couleurs pleines). */
 export const worldSat = { value: 0.25 };
@@ -66,13 +67,14 @@ export class Lantern {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 4, 10), iron);
     ring.position.y = 2.15;
     // Montants de la cage
+    const bars: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.03), iron);
-      bar.position.set(Math.cos(a) * 0.24, 1.55, Math.sin(a) * 0.24);
-      g.add(bar);
+      bars.push(new THREE.BoxGeometry(0.03, 0.52, 0.03).translate(Math.cos(a) * 0.24, 1.55, Math.sin(a) * 0.24));
     }
+    g.add(new THREE.Mesh(mergeGeometries(bars)!, iron));
     g.add(base, post, cage, cap, ring);
+    for (const m of [base, post, cap]) m.castShadow = true;
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffcf6b', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.halo.position.y = 1.55;
     this.halo.scale.setScalar(3.2);
@@ -119,8 +121,10 @@ export class Lantern {
 }
 
 // ───────────── Croquette (biscuit en forme de poisson) ─────────────
-const croqBody = new THREE.SphereGeometry(1, 8, 6);
-const croqTail = new THREE.ConeGeometry(1, 1, 3);
+const croqGeo = mergeGeometries([
+  new THREE.SphereGeometry(1, 8, 6).scale(0.13, 0.08, 0.05).toNonIndexed(),
+  new THREE.ConeGeometry(1, 1, 3).scale(0.06, 0.08, 0.04).rotateZ(Math.PI / 2).translate(-0.15, 0, 0).toNonIndexed(),
+])!;
 const croqMat = new THREE.MeshLambertMaterial({ color: '#d98b3a', emissive: '#5a2a00', flatShading: true });
 
 export class Collectible {
@@ -134,13 +138,7 @@ export class Collectible {
     const inner = new THREE.Group();
     inner.name = 'inner';
     if (kind === 'croquette') {
-      const b = new THREE.Mesh(croqBody, croqMat);
-      b.scale.set(0.13, 0.08, 0.05);
-      const t = new THREE.Mesh(croqTail, croqMat);
-      t.scale.set(0.06, 0.08, 0.04);
-      t.rotation.z = Math.PI / 2;
-      t.position.x = -0.15;
-      inner.add(b, t);
+      inner.add(new THREE.Mesh(croqGeo, croqMat));
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffcf8a', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       glow.scale.setScalar(0.7);
       inner.add(glow);
@@ -182,27 +180,96 @@ export class Collectible {
 }
 
 // ───────────── Mur de brume ─────────────
+// Tous les nuages d'un mur sont dessinés en une seule fois : chaque nuage est un carré
+// que le shader tourne face à la caméra.
+const FOG_VERT = /* glsl */ `
+attribute vec3 center;
+attribute vec2 corner;
+attribute vec3 info; // taille, phase, couleur (0..1)
+uniform float uTime;
+uniform float uFade;
+varying vec2 vUv;
+varying float vShade;
+void main() {
+  vec3 c = center;
+  c.x += sin(uTime * 0.3 + info.y) * 0.6;
+  c.y += sin(uTime * 0.5 + info.y * 2.0) * 0.25 + (1.0 - uFade) * 6.0;
+  vec4 mv = modelViewMatrix * vec4(c, 1.0);
+  mv.xy += corner * info.x;
+  vUv = corner + 0.5;
+  vShade = info.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const FOG_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+uniform float uFade;
+varying vec2 vUv;
+varying float vShade;
+void main() {
+  float a = texture2D(uMap, vUv).a * 0.7 * uFade;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(mix(vec3(0.62, 0.60, 0.70), vec3(0.72, 0.70, 0.79), vShade), a);
+}`;
+
 export class FogWall {
   readonly group = new THREE.Group();
-  private puffs: { s: THREE.Sprite; base: THREE.Vector3; ph: number }[] = [];
+  private mat: THREE.ShaderMaterial;
   private fade = 1;
   private clearing = false;
   gone = false;
 
   constructor(readonly def: FogDef, rng: () => number) {
-    const width = def.x1 - def.x0;
-    const n = Math.round(width / 1.6);
+    const width = def.x1 - def.x0, depth = def.z1 - def.z0;
+    // Mur fin : nappe le long de x. Zone large (autour de la tour) : nappe sur le pourtour, plus haute.
+    const ring = width > 2 && depth > 2;
+    const perim = ring ? 2 * (width + depth) : width;
+    const n = Math.round(perim / 1.6);
+    const layers = ring ? 4 : 2;
+    const at = (t: number): [number, number] => {
+      if (!ring) return [def.x0 + t * width, (def.z0 + def.z1) / 2];
+      let d = t * perim;
+      if (d < width) return [def.x0 + d, def.z1];
+      d -= width;
+      if (d < depth) return [def.x1, def.z1 - d];
+      d -= depth;
+      if (d < width) return [def.x1 - d, def.z0];
+      return [def.x0, def.z0 + d - width];
+    };
+    const centers: number[] = [], corners: number[] = [], info: number[] = [], index: number[] = [];
+    let v = 0;
     for (let i = 0; i < n; i++) {
-      for (let layer = 0; layer < 2; layer++) {
-        const mat = new THREE.SpriteMaterial({ map: puffTexture(), color: layer ? '#b7b3c9' : '#9f9bb4', transparent: true, opacity: 0.75, depthWrite: false, fog: false });
-        const s = new THREE.Sprite(mat);
-        const base = new THREE.Vector3(def.x0 + (i + rng()) * (width / n), 1.2 + layer * 3.2 + rng() * 1.5, (def.z0 + def.z1) / 2 + (rng() - 0.5) * 1.5);
-        s.position.copy(base);
-        s.scale.setScalar(5 + rng() * 3 + layer * 2);
-        this.group.add(s);
-        this.puffs.push({ s, base, ph: rng() * 6 });
+      for (let layer = 0; layer < layers; layer++) {
+        const [px, pz] = at((i + rng()) / n);
+        const cx = px, cy = 1.2 + layer * 3.0 + rng() * 1.5, cz = pz + (rng() - 0.5) * 1.5;
+        const size = 5 + rng() * 3 + (layer % 2) * 2;
+        const ph = rng() * 6;
+        for (const [ux, uy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+          centers.push(cx, cy, cz);
+          corners.push(ux, uy);
+          info.push(size, ph, layer % 2);
+        }
+        index.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        v += 4;
       }
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(centers, 3));
+    geo.setAttribute('center', new THREE.Float32BufferAttribute(centers, 3));
+    geo.setAttribute('corner', new THREE.Float32BufferAttribute(corners, 2));
+    geo.setAttribute('info', new THREE.Float32BufferAttribute(info, 3));
+    geo.setIndex(index);
+    geo.computeBoundingSphere();
+    geo.boundingSphere!.radius += 8;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: FOG_VERT,
+      fragmentShader: FOG_FRAG,
+      uniforms: { uMap: { value: puffTexture() }, uTime: { value: 0 }, uFade: { value: 1 } },
+      transparent: true,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, this.mat);
+    mesh.renderOrder = 5;
+    this.group.add(mesh);
   }
 
   clear(animate: boolean): void {
@@ -224,11 +291,8 @@ export class FogWall {
         return;
       }
     }
-    for (const p of this.puffs) {
-      p.s.position.x = p.base.x + Math.sin(time * 0.3 + p.ph) * 0.6;
-      p.s.position.y = p.base.y + Math.sin(time * 0.5 + p.ph * 2) * 0.25 + (1 - this.fade) * 6;
-      p.s.material.opacity = 0.7 * this.fade;
-    }
+    this.mat.uniforms.uTime.value = time;
+    this.mat.uniforms.uFade.value = this.fade;
   }
 }
 
@@ -271,5 +335,118 @@ export class Lumo {
     const flap = Math.sin(this.t * 30) * 0.6;
     this.wings[0].rotation.y = flap;
     this.wings[1].rotation.y = -flap;
+  }
+}
+
+// ───────────── Enseigne lumineuse ─────────────
+export class Sign {
+  readonly mesh: THREE.Mesh;
+  private mat: THREE.MeshBasicMaterial;
+  private halo: THREE.Sprite | null = null;
+  private on = false;
+  private flicker = 0;
+
+  constructor(readonly def: SignDef) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = Math.round((512 * def.h) / def.w);
+    const g = c.getContext('2d')!;
+    const plaque = def.zone < 0;
+    g.fillStyle = plaque ? def.color : '#1d1a2b';
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = plaque ? '#ffffff' : def.color;
+    g.lineWidth = 8;
+    g.strokeRect(8, 8, c.width - 16, c.height - 16);
+    g.font = `700 ${Math.round(c.height * 0.52)}px ui-rounded, 'Trebuchet MS', sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (!plaque) {
+      g.shadowColor = def.color;
+      g.shadowBlur = 18;
+    }
+    g.fillStyle = plaque ? '#ffffff' : def.color;
+    g.fillText(def.text, c.width / 2, c.height / 2 + 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.mat = new THREE.MeshBasicMaterial({ map: tex, color: plaque ? '#d8d8d8' : '#4a4a55', toneMapped: plaque });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(def.w, def.h), this.mat);
+    this.mesh.position.set(def.x, def.y, def.z);
+    this.mesh.rotation.y = def.rotY;
+    if (!plaque) {
+      this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: def.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.halo.scale.set(def.w * 2.2, def.h * 4, 1);
+      this.halo.position.set(0, 0, 0.15);
+      this.mesh.add(this.halo);
+    }
+  }
+
+  setOn(on: boolean, animate: boolean): void {
+    if (this.def.zone < 0) return;
+    this.on = on;
+    this.flicker = on && animate ? 1.6 : 0;
+    this.apply(on ? 1 : 0);
+  }
+
+  private apply(k: number): void {
+    this.mat.color.setScalar(0.3 + 0.75 * k);
+    if (this.halo) this.halo.material.opacity = 0.45 * k;
+  }
+
+  update(dt: number, time: number): void {
+    if (!this.on || this.def.zone < 0) return;
+    if (this.flicker > 0) {
+      this.flicker -= dt;
+      this.apply(Math.sin(time * 40) > 0.2 || this.flicker < 0.3 ? 1 : 0.15);
+    } else this.apply(0.92 + Math.sin(time * 3 + this.def.x) * 0.08);
+  }
+}
+
+// ───────────── Flaques (reflets brillants au sol) ─────────────
+export function makePuddles(list: Puddle[]): THREE.Mesh[] {
+  const mat = patchSaturation(new THREE.MeshPhongMaterial({ color: '#2a3047', specular: '#ffe2c0', shininess: 80, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+  const geo = new THREE.CircleGeometry(1, 18);
+  return list.map((p) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(p.x, 0.015, p.z);
+    m.scale.set(p.rx, p.rz, 1);
+    m.receiveShadow = true;
+    return m;
+  });
+}
+
+// ───────────── Poussière en suspension autour du chat ─────────────
+export class Dust {
+  readonly points: THREE.Points;
+  private base: Float32Array;
+  private n = 160;
+
+  constructor() {
+    const pos = new Float32Array(this.n * 3);
+    this.base = new Float32Array(this.n * 3);
+    for (let i = 0; i < this.n; i++) {
+      this.base.set([(Math.random() - 0.5) * 16, Math.random() * 7, (Math.random() - 0.5) * 16], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ map: glowTexture(), color: '#ffd9a8', size: 0.035, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.points = new THREE.Points(geo, mat);
+    this.points.frustumCulled = false;
+  }
+
+  update(time: number, center: THREE.Vector3): void {
+    const attr = this.points.geometry.attributes.position as THREE.BufferAttribute;
+    const a = attr.array as Float32Array;
+    for (let i = 0; i < this.n; i++) {
+      const bx = this.base[i * 3], by = this.base[i * 3 + 1], bz = this.base[i * 3 + 2];
+      // la poussière « boucle » autour du chat pour toujours l'entourer
+      const x = ((bx + time * 0.12 + Math.sin(time * 0.3 + i) * 0.4 - center.x) % 16 + 24) % 16 - 8;
+      const z = ((bz + Math.cos(time * 0.25 + i) * 0.4 - center.z) % 16 + 24) % 16 - 8;
+      a[i * 3] = center.x + x;
+      a[i * 3 + 1] = Math.max(0.1, center.y - 1 + ((by + time * 0.05) % 7));
+      a[i * 3 + 2] = center.z + z;
+    }
+    attr.needsUpdate = true;
   }
 }

@@ -1,7 +1,7 @@
 // Zone 1 : le Vieux Port de Lumibrume (Place de la Fontaine → Cour des Horlogers → Tour de l'Horloge).
 import * as THREE from 'three';
-import type { Subject } from '../save';
-import { WorldBuilder, makePrism, mulberry32 } from './builder';
+import type { LanternSubject } from '../save';
+import { PAT, WorldBuilder, makePrism, mulberry32, type Pat } from './builder';
 
 export const PALETTE = {
   cobble: '#a08f7d',
@@ -31,12 +31,17 @@ export const PALETTE = {
   cliff: '#8b776a',
   sea: '#2d6d8c',
   far: '#6b6a8f',
+  pipe: '#5d6470',
+  ac: '#b9bcbf',
+  acDark: '#6c7178',
+  dumpster: '#3e5c4a',
+  bulb: '#ffe2a0',
 };
 const C = PALETTE;
 
 export interface LanternDef {
   id: string;
-  subject: Subject;
+  subject: LanternSubject;
   title: string;
   x: number;
   y: number;
@@ -47,6 +52,9 @@ export interface LanternDef {
 export interface Spot { id: string; x: number; y: number; z: number }
 export interface Hint { id: string; x: number; y: number; z: number; r: number; text: string; needLit?: string; needUnlit?: string }
 export interface FogDef { id: string; x0: number; x1: number; z0: number; z1: number }
+/** Enseigne lumineuse (s'allume quand la lanterne de sa zone est rallumée ; zone -1 = plaque toujours visible). */
+export interface SignDef { text: string; x: number; y: number; z: number; rotY: number; w: number; h: number; color: string; zone: number }
+export interface Puddle { x: number; z: number; rx: number; rz: number }
 export interface LevelDefs {
   spawn: { x: number; y: number; z: number; yaw: number };
   lanterns: LanternDef[];
@@ -55,6 +63,8 @@ export interface LevelDefs {
   hints: Hint[];
   lamps: { zone: number; x: number; y: number; z: number }[];
   fogs: FogDef[];
+  signs: SignDef[];
+  puddles: Puddle[];
 }
 
 type Face = 'N' | 'S' | 'E' | 'W';
@@ -67,6 +77,7 @@ interface HouseOpts {
   shutters?: string;
   lit?: number;
   windows?: boolean;
+  balconies?: boolean;
 }
 
 function shade(hex: string, k: number): string {
@@ -79,6 +90,16 @@ function shade(hex: string, k: number): string {
 
 export function buildLevel(b: WorldBuilder): LevelDefs {
   const rng = mulberry32(1703);
+  const patByColor: Record<string, Pat> = {
+    [C.cobble]: PAT.paves, [C.cobbleDark]: PAT.paves, [C.roofFloor]: PAT.paves,
+    [C.roof]: PAT.tuiles, [C.roofDark]: PAT.tuiles,
+    [C.wood]: PAT.bois, [C.woodLight]: PAT.bois, '#6b4a33': PAT.bois,
+    [C.brick]: PAT.briques, '#c46b5e': PAT.bois,
+    [C.iron]: PAT.metal, [C.pipe]: PAT.metal, [C.ac]: PAT.metal, [C.acDark]: PAT.metal, [C.dumpster]: PAT.metal,
+    [C.glassLit]: PAT.lumiere, [C.bulb]: PAT.lumiere,
+    [C.glass]: PAT.lisse, [C.water]: PAT.lisse, [C.sea]: PAT.lisse,
+  };
+  b.patFor = (c) => patByColor[c];
   const cyl8 = new THREE.CylinderGeometry(1, 1, 1, 8);
   const cyl6 = new THREE.CylinderGeometry(1, 1, 1, 6);
   const cone5 = new THREE.ConeGeometry(1, 1, 5);
@@ -111,6 +132,12 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     }
     if (o.windows === false) return;
     const faces = o.faces ?? ['N', 'S', 'E', 'W'];
+    // descentes d'eau aux angles visibles
+    for (const f of faces) {
+      const pts: [number, number][] = f === 'N' ? [[x0 + 0.12, z0 - 0.1], [x1 - 0.12, z0 - 0.1]] : f === 'S' ? [[x0 + 0.12, z1 + 0.1], [x1 - 0.12, z1 + 0.1]] : f === 'E' ? [[x1 + 0.1, z0 + 0.12], [x1 + 0.1, z1 - 0.12]] : [[x0 - 0.1, z0 + 0.12], [x0 - 0.1, z1 - 0.12]];
+      const [px, pz] = pts[rng() < 0.5 ? 0 : 1];
+      if (rng() < 0.75) pipe(px, pz, h);
+    }
     for (const f of faces) {
       const horiz = f === 'N' || f === 'S';
       const a = horiz ? x0 : z0;
@@ -126,6 +153,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
         }
         for (let y = 1.35; y + 0.9 < h - 0.35; y += 1.5) {
           if (i === doorIdx && y < 2) continue;
+          if (o.balconies && y > 2.5 && rng() < 0.22) balcony(f, x0, z0, x1, z1, u, y - 0.15);
           const lit = rng() < (o.lit ?? 0.25);
           onFace(f, x0, z0, x1, z1, u, y - 0.06, 0.78, 1.02, 0.04, C.trim);
           onFace(f, x0, z0, x1, z1, u, y, 0.6, 0.85, 0.07, lit ? C.glassLit : C.glass);
@@ -138,8 +166,81 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     }
   }
 
+  function pipe(x: number, z: number, h: number) {
+    b.shape(cyl6, x, h / 2, z, C.pipe, [0, 0, 0], [0.07, h, 0.07]);
+    for (let y = 1; y < h; y += 1.6) b.shape(cyl6, x, y, z, C.iron, [0, 0, 0], [0.095, 0.06, 0.095]);
+    b.shape(cyl6, x, 0.12, z, C.pipe, [0, 0, 0], [0.11, 0.24, 0.11]);
+  }
+
+  /** Petit balcon décoratif avec plantes, plaqué sur une façade. */
+  function balcony(f: Face, x0: number, z0: number, x1: number, z1: number, u: number, y: number) {
+    const d = 0.45;
+    const w = 1.1;
+    let bx0: number, bx1: number, bz0: number, bz1: number;
+    if (f === 'S') [bx0, bx1, bz0, bz1] = [u - w / 2, u + w / 2, z1, z1 + d];
+    else if (f === 'N') [bx0, bx1, bz0, bz1] = [u - w / 2, u + w / 2, z0 - d, z0];
+    else if (f === 'E') [bx0, bx1, bz0, bz1] = [x1, x1 + d, u - w / 2, u + w / 2];
+    else [bx0, bx1, bz0, bz1] = [x0 - d, x0, u - w / 2, u + w / 2];
+    b.deco(bx0, y - 0.08, bz0, bx1, y, bz1, C.trim);
+    b.deco(bx0, y, bz0, bx1, y + 0.05, bz1, C.iron);
+    b.deco(bx0, y + 0.45, bz0, bx1, y + 0.5, bz1, C.iron);
+    if (rng() < 0.7) b.shape(ico, (bx0 + bx1) / 2 + 0.25, y + 0.22, (bz0 + bz1) / 2, rng() < 0.5 ? C.leaf : '#e07a8b', [0, rng() * 3, 0], [0.22, 0.2, 0.2]);
+  }
+
+  /** Climatiseur fixé au mur : le chat peut s'en servir comme marche. */
+  function acUnit(x0: number, z0: number, x1: number, z1: number, y0: number, solid = true) {
+    b.box(x0, y0, z0, x1, y0 + 0.45, z1, C.ac, { solid, pat: PAT.metal });
+    const alongZ = z1 - z0 > x1 - x0;
+    for (let i = 1; i < 5; i++) {
+      const t = i / 5;
+      if (alongZ) {
+        b.deco(x0 - 0.01, y0 + 0.07, z0 + (z1 - z0) * t - 0.015, x0, y0 + 0.38, z0 + (z1 - z0) * t + 0.015, C.acDark);
+        b.deco(x1, y0 + 0.07, z0 + (z1 - z0) * t - 0.015, x1 + 0.01, y0 + 0.38, z0 + (z1 - z0) * t + 0.015, C.acDark);
+      } else {
+        b.deco(x0 + (x1 - x0) * t - 0.015, y0 + 0.07, z0 - 0.01, x0 + (x1 - x0) * t + 0.015, y0 + 0.38, z0, C.acDark);
+      }
+      if (!alongZ) b.deco(x0 + (x1 - x0) * t - 0.015, y0 + 0.07, z1, x0 + (x1 - x0) * t + 0.015, y0 + 0.38, z1 + 0.01, C.acDark);
+    }
+    b.deco(x0 + 0.05, y0 - 0.12, z0 + 0.05, x1 - 0.05, y0, z0 + 0.1, C.iron);
+    b.deco(x0 + 0.05, y0 - 0.12, z1 - 0.1, x1 - 0.05, y0, z1 - 0.05, C.iron);
+  }
+
+  /** Câble tendu entre deux points (avec un peu de mou). */
+  function cable(a: [number, number, number], c: [number, number, number], sag = 0.6, color = '#2a2733', r = 0.02): THREE.Vector3[] {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...c);
+    const mid = A.clone().lerp(B, 0.5);
+    mid.y -= sag * 2;
+    const curve = new THREE.QuadraticBezierCurve3(A, mid, B);
+    b.add(new THREE.TubeGeometry(curve, 14, r, 3, false), new THREE.Matrix4(), color, PAT.metal);
+    return curve.getSpacedPoints(12);
+  }
+
+  function laundry(a: [number, number, number], c: [number, number, number]) {
+    const pts = cable(a, c, 0.35, '#d8d2c4', 0.012);
+    const colors = ['#e9e4d8', '#d9534f', '#5b8fc9', '#f0c14b', '#8bc0a0', '#f4f1ea'];
+    for (let i = 2; i < pts.length - 2; i += 2) {
+      const p = pts[i];
+      const w = 0.3 + rng() * 0.25, hh = 0.35 + rng() * 0.3;
+      const dx = c[0] - a[0], dz = c[2] - a[2];
+      const L = Math.hypot(dx, dz);
+      b.shape(new THREE.BoxGeometry(1, 1, 1), p.x, p.y - hh / 2, p.z, colors[Math.floor(rng() * colors.length)], [0, Math.atan2(dx, dz) + Math.PI / 2, 0], [w, hh, 0.02]);
+      void L;
+    }
+  }
+
+  /** Guirlande d'ampoules. */
+  function stringLights(a: [number, number, number], c: [number, number, number]) {
+    const pts = cable(a, c, 0.45);
+    for (const p of pts.slice(1, -1)) b.shape(ico, p.x, p.y - 0.08, p.z, C.bulb, [0, 0, 0], [0.06, 0.08, 0.06]);
+  }
+
+  function trashBags(x: number, z: number) {
+    for (let i = 0; i < 3; i++) b.shape(ico, x + (rng() - 0.5) * 0.6, 0.2, z + (rng() - 0.5) * 0.6, i % 2 ? '#2f3a36' : '#3b3f4a', [rng(), rng(), 0], [0.28, 0.24, 0.26]);
+    b.collider(x - 0.4, 0, z - 0.4, x + 0.4, 0.35, z + 0.4);
+  }
+
   function crate(x0: number, z0: number, y0: number, s = 1, h = s * 0.9) {
-    b.box(x0, y0, z0, x0 + s, y0 + h, z0 + s, rng() < 0.5 ? C.woodLight : shade(C.woodLight, -0.05));
+    b.box(x0, y0, z0, x0 + s, y0 + h, z0 + s, rng() < 0.5 ? C.woodLight : shade(C.woodLight, -0.05), { pat: PAT.bois });
     b.deco(x0 - 0.02, y0 + h * 0.42, z0 - 0.02, x0 + s + 0.02, y0 + h * 0.58, z0 + s + 0.02, C.wood);
   }
 
@@ -206,8 +307,8 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       const len = Math.min(to - p, 4 + Math.floor(rng() * 3));
       const h = 7 + rng() * 2.5;
       const wall = wallSet[Math.floor(rng() * wallSet.length)];
-      if (axis === 'z') house(fixed0, p, fixed1, p + len, h, { wall, roof: 'pitched', faces: [face], shutters: rng() < 0.5 ? C.teal : undefined, lit: 0.3 });
-      else house(p, fixed0, p + len, fixed1, h, { wall, roof: 'pitched', faces: [face], shutters: rng() < 0.5 ? C.teal : undefined, lit: 0.3 });
+      if (axis === 'z') house(fixed0, p, fixed1, p + len, h, { wall, roof: 'pitched', faces: [face], shutters: rng() < 0.5 ? C.teal : undefined, lit: 0.3, balconies: true });
+      else house(p, fixed0, p + len, fixed1, h, { wall, roof: 'pitched', faces: [face], shutters: rng() < 0.5 ? C.teal : undefined, lit: 0.3, balconies: true });
       p += len;
     }
   }
@@ -277,6 +378,23 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
   tree(14.6, 1.6, 0.8);
   crate(12, -5.4, 0, 0.9, 0.8);
   barrel(15.3, -4.8);
+
+  // Encombrement « ville vécue »
+  acUnit(-5.0, 3.4, -4.55, 4.4, 2.7);
+  acUnit(4.55, -5.95, 5.0, -5.15, 1.9, false);
+  acUnit(-7.0, -10.0, -6.55, -9.0, 2.1, false);
+  trashBags(-4.4, 5.3);
+  trashBags(12.5, 1.9);
+  trashBags(-5.4, -15.4);
+  stringLights([-5, 4.1, -1.2], [5, 2.9, -1.2]);
+  stringLights([-5, 4.2, 4.5], [5, 5.6, 4.5]);
+  cable([-7, 3.1, -9], [7, 5.2, -9.5], 0.4);
+  cable([-7, 3.0, -9.3], [7, 5.0, -10], 0.5);
+  laundry([-7, 3.0, -14.6], [7, 4.6, -14.6]);
+  laundry([11.5, 2.6, -3], [16, 3.4, -1]);
+  cable([-2, 9.5, -20.1], [-16, 7.6, -19.5], 1.0);
+  cable([2, 9.2, -20.1], [7, 4.3, -20.4], 0.6);
+  stringLights([2, 10.5, -21], [16, 7.5, -22]);
 
   // Mobilier de la place
   bench(2.8, 1.9, true);
@@ -371,14 +489,26 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
   b.shape(cyl8, 5, 1.3, -27.35, '#c9a227', [Math.PI / 2 - 0.3, 0, 0], [0.09, 0.7, 0.09]);
   b.collider(4.9, 0, -27.3, 5.1, 1.2, -27.1);
   bench(-4.5, -26.6, true);
-  bench(8.5, -22, false);
+  bench(-8.6, -24.5, false);
   tree(-8, -21, 1.1);
-  tree(9, -26, 0.9);
+  tree(14.5, -26.8, 0.9);
   b.box(-7, 0, -27.4, -5.6, 0.5, -26.9, C.brick); // jardinière
   for (let i = 0; i < 4; i++) b.shape(ico, -6.9 + i * 0.4, 0.62, -27.15, i % 2 ? '#e86f8a' : '#f2c14e', [0, i, 0], [0.16, 0.14, 0.16]);
   lampPost(-5, -24.5, 2);
   lampPost(5, -19, 2);
   crate(-10, -18.5, 0, 1, 0.9);
+
+  // Capitainerie (toit-terrasse, Lanterne des Voyageurs) : on y grimpe par la benne et les climatiseurs
+  house(7, -26, 13, -19.5, 4.0, { wall: C.sage, faces: ['W', 'N', 'S'], shutters: C.white, doors: ['S'] });
+  chimney(11.8, -25, 4.0);
+  b.box(5.8, 0, -21.2, 7.0, 1.0, -19.8, C.dumpster, { pat: PAT.metal });
+  b.deco(5.75, 1.0, -21.25, 7.0, 1.1, -19.75, shade(C.dumpster, -0.08), PAT.metal);
+  b.collider(5.8, 1.0, -21.2, 7.0, 1.1, -19.8);
+  acUnit(6.25, -23.0, 7.0, -22.0, 1.75);
+  acUnit(6.25, -25.0, 7.0, -24.0, 2.85);
+  b.box(7.6, 4.0, -21, 8.6, 4.6, -20, C.brick); // jardinière sur le toit
+  b.shape(ico, 8.1, 4.85, -20.5, C.leaf, [0, 1, 0], [0.45, 0.4, 0.45]);
+  trashBags(5.2, -22.6);
 
   // Phare lointain (révélé à la fin)
   b.shape(cyl8, 46, -12 + 12, -170, C.white, [0, 0, 0], [3, 24, 3]);
@@ -391,6 +521,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
   const fogs: FogDef[] = [
     { id: 'fog1', x0: -16, x1: 16, z0: -7.2, z1: -6.6 },
     { id: 'fog2', x0: -16, x1: 16, z0: -17.6, z1: -17.0 },
+    { id: 'fog3', x0: -3.7, x1: 3.7, z0: -25.7, z1: -18.3 },
   ];
   for (const f of fogs) b.collider(f.x0, 0, f.z0, f.x1, 40, f.z1, { cam: false, tag: f.id });
 
@@ -400,13 +531,14 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     lanterns: [
       { id: 'l1', subject: 'francais', title: 'Lanterne des Mots', x: -9, y: 4.4, z: 0, opens: 'fog1' },
       { id: 'l2', subject: 'maths', title: 'Lanterne des Nombres', x: -11.5, y: 3.2, z: -12.5, opens: 'fog2' },
-      { id: 'l3', subject: 'anglais', title: 'Lanterne des Voyageurs', x: 0, y: 11.7, z: -22, opens: null },
+      { id: 'l3', subject: 'anglais', title: 'Lanterne des Voyageurs', x: 10.5, y: 4.0, z: -23, opens: 'fog3' },
+      { id: 'l4', subject: 'mixte', title: 'Grande Lanterne de l\'Horloge', x: 0, y: 11.7, z: -22, opens: null },
     ],
     croquettes: [
       [0.95, 0.5, 0.95], [0, 1.41, 0], [-4.2, 0.8, 3], [-4.4, 2.5, -0.3], [-4.5, 3.4, -3.5], [-6, 4.4, 4.5],
       [-14, 0, 0], [-14, 0, -5], [4.5, 1.8, -2.8], [8, 3.0, -1], [13.4, 0, 0.4], [14.5, 0, -3.4], [8, 0, 2.4],
       [2, 0, 7], [-2.5, 0, -5.4], [-6.4, 0.9, -9.5], [-6.45, 2.6, -12.6], [-14.5, 3.2, -9], [3, 0, -10.5],
-      [4.5, 2.2, -12.5], [0, 0, -15.8], [L[3].x, L[3].top, L[3].z], [L[8].x, L[8].top, L[8].z], [6.5, 0, -26.6], [1.3, 11.7, -20.7],
+      [4.5, 2.2, -12.5], [0, 0, -15.8], [L[3].x, L[3].top, L[3].z], [L[8].x, L[8].top, L[8].z], [6.5, 0, -26.6], [1.3, 11.7, -20.7], [6.62, 3.3, -24.5], [11, 4.0, -20.5],
     ].map(([x, y, z], i) => ({ id: `c${i + 1}`, x, y: y + 0.32, z })),
     accessories: [
       { id: 'echarpe', x: 14, y: 0.25, z: -1.5 },
@@ -419,9 +551,23 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { id: 'h-alley', x: 5.4, y: 0, z: 2.4, r: 1.6, text: 'Un passage étroit… Parfait pour un chat !' },
       { id: 'h-secret', x: 13.5, y: 0, z: 0, r: 3, text: 'Une cour secrète ! Les chats connaissent tous les recoins.' },
       { id: 'h-courB', x: 0, y: 0, z: -9.5, r: 3.5, text: 'La Cour des Horlogers ! La Lanterne des Nombres doit être sur un toit… Cherche un chemin.', needUnlit: 'l2' },
-      { id: 'h-tower', x: 0, y: 0, z: -18.6, r: 3.2, text: 'Les corniches font le tour de la tour. Grimpe en spirale jusqu\'en haut !', needUnlit: 'l3' },
+      { id: 'h-fog3', x: 0, y: 0, z: -17.2, r: 3, text: 'La brume s\'enroule autour de la tour… La lanterne de la Capitainerie, à l\'est, pourrait la chasser.', needUnlit: 'l3' },
+      { id: 'h-capit', x: 5.2, y: 0, z: -20.5, r: 2.4, text: 'La benne, puis les climatiseurs… Ce sont des marches pour un chat !', needUnlit: 'l3' },
+      { id: 'h-tower', x: -2.6, y: 0, z: -17.9, r: 2.6, text: 'Les corniches font le tour de la tour. Grimpe en spirale jusqu\'en haut !', needLit: 'l3', needUnlit: 'l4' },
     ],
     lamps,
     fogs,
+    signs: [
+      { text: 'Café du Port', x: -4.96, y: 2.95, z: -0.3, rotY: Math.PI / 2, w: 1.9, h: 0.45, color: '#ff8f5a', zone: 0 },
+      { text: 'Boulangerie', x: 4.96, y: 2.3, z: -4.3, rotY: -Math.PI / 2, w: 1.6, h: 0.4, color: '#7de0d0', zone: 0 },
+      { text: 'Rue des Chats', x: -6.2, y: 2.7, z: 6.04, rotY: 0, w: 1.1, h: 0.3, color: '#2f5fa8', zone: -1 },
+      { text: 'Horlogerie', x: -6.96, y: 2.2, z: -15.1, rotY: Math.PI / 2, w: 1.5, h: 0.4, color: '#ffd166', zone: 1 },
+      { text: 'Poissonnerie', x: 6.96, y: 2.6, z: -9.6, rotY: -Math.PI / 2, w: 1.8, h: 0.42, color: '#ff6fa3', zone: 1 },
+      { text: 'Capitainerie', x: 6.96, y: 3.35, z: -21.4, rotY: -Math.PI / 2, w: 1.8, h: 0.42, color: '#8fd3ff', zone: 2 },
+    ],
+    puddles: [
+      { x: 1.2, z: 4.2, rx: 0.9, rz: 0.6 }, { x: -1.8, z: -3.8, rx: 0.7, rz: 1.1 }, { x: 2.5, z: -8.2, rx: 1.2, rz: 0.7 },
+      { x: -2.4, z: -13.6, rx: 0.8, rz: 0.6 }, { x: 4.2, z: -23.6, rx: 1.0, rz: 0.8 }, { x: -6.5, z: 2.6, rx: 0.6, rz: 0.9 },
+    ],
   };
 }

@@ -4,8 +4,19 @@ Jeu éducatif d'exploration en 3D pour le CM2 (10-11 ans). On dirige un petit ch
 d'une ville portuaire envahie par la Brume Grise. Chaque lanterne rallumée (en réussissant 3 questions de
 français, maths ou anglais) fait reculer la brume, rend ses couleurs à la ville et ouvre un nouveau passage.
 
+- 4 lanternes : Mots (français), Nombres (maths), Voyageurs (anglais, sur la Capitainerie)
+  et la Grande Lanterne de l'Horloge (tout mélangé, en haut de la tour).
 - 100 % hors ligne : aucune publicité, aucun appel réseau, sauvegarde locale (`localStorage`).
 - Tablette Android en paysage (référence 1280 × 800) et ordinateur (clavier/souris).
+
+## Garde-fous et espace parent
+
+- Rappel de pause toutes les 30 min (20 s d'attente), limite de 60 min de jeu par jour.
+- Code parent par défaut : **1703** (modifiable). Il débloque +30 min et ouvre l'espace parent
+  (écran titre ou pause → « Espace parent »).
+- Espace parent : temps de jeu sur 7 jours, réussite par matière, notions sous 80 %, dernières erreurs,
+  réglages (limite, pause, nombre de bonnes réponses, qualité graphique), nom du chat, code, remise à zéro.
+- Après 3 codes faux, le clavier est bloqué 30 s.
 
 ## Commandes
 
@@ -53,10 +64,12 @@ src/camera.ts         caméra à la troisième personne avec anti-collision
 src/input.ts          clavier, souris, tactile (joystick + boutons)
 src/cat.ts            modèle 3D du chat, pelages et accessoires
 src/world/level.ts    zone 1 : Place de la Fontaine, Cour des Horlogers, Tour de l'Horloge
-src/world/builder.ts  fusion du décor en un seul maillage (rapide sur tablette)
-src/world/props.ts    lanternes, croquettes, brume, Lumo
+src/world/builder.ts  fusion du décor en blocs de 18 m (rapide sur tablette)
+src/world/material.ts matière du décor : pavés, tuiles, briques, bois, usure, pluie
+src/world/props.ts    lanternes, croquettes, brume, enseignes, flaques, poussière, Lumo
 src/edu/questions.ts  banque d'exercices CM2
 src/edu/exercise.ts   fenêtre d'exercice
-src/save.ts           sauvegarde locale, statistiques, temps de jeu
+src/save.ts           sauvegarde locale (aventure + profil parent), statistiques, temps de jeu
+src/ui/parent.ts      clavier du code parent et espace parent
 tests/                tests automatiques (dont la faisabilité de chaque saut du niveau)
 ```

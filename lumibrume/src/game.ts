@@ -6,27 +6,32 @@ import { ExercisePanel } from './edu/exercise';
 import { Input } from './input';
 import { params } from './params';
 import { CatBody, type Box } from './physics';
-import { addPlaytime, clearSave, loadSave, newSave, todayKey, writeSave, type SaveData, type Subject } from './save';
+import { addPlaytime, clearSave, loadProfile, loadSave, newProfile, newSave, remainingToday, todayKey, writeProfile, writeSave, type LanternSubject, type Profile, type SaveData, type Subject } from './save';
+import { ParentSpace } from './ui/parent';
+import { makeNoiseTexture, makeWorldMaterial } from './world/material';
 import { WorldBuilder, mulberry32 } from './world/builder';
 import { buildLevel, type LevelDefs } from './world/level';
-import { Collectible, FogWall, Lantern, Lumo, glowTexture, patchSaturation, worldSat } from './world/props';
+import { Collectible, Dust, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, patchSaturation, worldSat } from './world/props';
 
-type State = 'title' | 'naming' | 'play' | 'pause' | 'exo';
+type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'limit' | 'parent';
+const LANTERN_COUNT = 4;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Ambiance selon le nombre de lanternes rallumées : la brume recule, les couleurs reviennent. */
 const MOOD = [
   { sat: 0.38, near: 6, far: 55, fog: '#a29db8' },
-  { sat: 0.55, near: 12, far: 80, fog: '#b6a3ad' },
-  { sat: 0.8, near: 25, far: 130, fog: '#d3a99b' },
+  { sat: 0.52, near: 10, far: 75, fog: '#b0a0b0' },
+  { sat: 0.68, near: 16, far: 100, fog: '#c2a4a6' },
+  { sat: 0.84, near: 26, far: 140, fog: '#d4a99c' },
   { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
 ];
 
 const OBJECTIVES = [
   'Rallume la Lanterne des Mots, sur le toit de la maison ouest.',
   'Trouve la Lanterne des Nombres dans la Cour des Horlogers.',
-  'Grimpe en haut de la Tour de l\'Horloge.',
+  'Escalade la Capitainerie, à l\'est de la tour, pour la Lanterne des Voyageurs.',
+  'Grimpe en spirale jusqu\'en haut de la Tour de l\'Horloge.',
   'Le Vieux Port brille ! Cherche les croquettes et les secrets.',
 ];
 
@@ -47,7 +52,17 @@ export class Game {
   private accs: Collectible[] = [];
   private fogWalls: Record<string, FogWall> = {};
   private lampMats: THREE.MeshLambertMaterial[] = [];
-  private lampHalos: THREE.Sprite[][] = [[], [], []];
+  private lampHalos: THREE.Sprite[][] = [[], [], [], []];
+  private signs: Sign[] = [];
+  private dust = new Dust();
+  private sunLight: THREE.DirectionalLight;
+  private parentSpace: ParentSpace;
+  private profile: Profile;
+  private sessionPlay = 0;
+  private hiddenAt = 0;
+  private breakTimer = 0;
+  private returnState: State = 'title';
+  private shadowsOn = true;
   private shadow: THREE.Mesh;
   private sky: THREE.Mesh;
   private sun: THREE.Sprite;
@@ -77,9 +92,15 @@ export class Game {
 
   constructor() {
     const canvas = $<HTMLCanvasElement>('scene');
-    this.pixelRatio = params.low ? 1 : Math.min(devicePixelRatio || 1, 1.5);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !params.low, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(this.pixelRatio);
+    this.profile = params.reset ? newProfile() : loadProfile();
+    if (params.reset) writeProfile(this.profile);
+    if (params.low) this.profile.quality = 'basse';
+    this.pixelRatio = 1;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.profile.quality !== 'basse', powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // Sauvegarde
     if (params.reset) clearSave();
@@ -96,16 +117,23 @@ export class Game {
     // Monde
     const builder = new WorldBuilder();
     this.defs = buildLevel(builder);
-    const worldMat = patchSaturation(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const worldMat = makeWorldMaterial(makeNoiseTexture());
     this.scene.add(builder.build(worldMat));
     this.allBoxes = builder.boxes;
     this.boxes = this.allBoxes.slice();
 
     // Lumières et ciel
-    this.hemi = new THREE.HemisphereLight('#c9cdf5', '#6e4f5c', 1.5);
-    const sunLight = new THREE.DirectionalLight('#ffd6a8', 1.9);
-    sunLight.position.set(-30, 25, 18);
-    this.scene.add(this.hemi, sunLight);
+    this.hemi = new THREE.HemisphereLight('#c3c8f2', '#6a4a55', 1.25);
+    this.sunLight = new THREE.DirectionalLight('#ffcf9a', 2.6);
+    this.sunLight.castShadow = true;
+    const sc = this.sunLight.shadow.camera;
+    sc.left = sc.bottom = -16;
+    sc.right = sc.top = 16;
+    sc.near = 1;
+    sc.far = 90;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.03;
+    this.scene.add(this.hemi, this.sunLight, this.sunLight.target);
     this.sky = this.makeSky();
     this.scene.add(this.sky);
     this.sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd9a0', transparent: true, opacity: 0.9, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -141,6 +169,13 @@ export class Game {
       this.scene.add(w.group);
     }
     this.makeLamps();
+    for (const d of this.defs.signs) {
+      const sgn = new Sign(d);
+      this.signs.push(sgn);
+      this.scene.add(sgn.mesh);
+    }
+    for (const m of makePuddles(this.defs.puddles)) this.scene.add(m);
+    this.scene.add(this.dust.points);
     this.shadow = this.makeShadow();
     this.scene.add(this.shadow);
 
@@ -153,7 +188,20 @@ export class Game {
       this.updateTouchUI();
     });
     if (matchMedia('(pointer: coarse)').matches) this.input.setTouchMode(true);
-    this.exercise = new ExercisePanel(() => this.save, () => this.persist());
+    this.exercise = new ExercisePanel(() => this.profile, () => this.persistProfile());
+    this.parentSpace = new ParentSpace({
+      profile: () => this.profile,
+      catName: () => this.save.catName,
+      persist: () => this.persistProfile(),
+      onRename: (n) => {
+        this.save.catName = n;
+        this.persist();
+      },
+      onResetProgress: () => this.resetAdventure(false),
+      onResetAll: () => this.resetAdventure(true),
+      onSettings: () => this.applyQuality(),
+    });
+    this.applyQuality();
 
     this.applySave(false);
     this.bindUI();
@@ -161,7 +209,10 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.persist();
+        this.hiddenAt = Date.now();
         if (this.state === 'play') this.setState('pause');
+      } else if (this.hiddenAt && Date.now() - this.hiddenAt > 10 * 60 * 1000) {
+        this.sessionPlay = 0; // une vraie pause a eu lieu
       }
     });
     this.resize();
@@ -218,7 +269,7 @@ export class Game {
 
   private makeLamps(): void {
     const geo = new THREE.BoxGeometry(0.24, 0.3, 0.24);
-    for (let zone = 0; zone < 3; zone++) this.lampMats.push(new THREE.MeshLambertMaterial({ color: '#59607a', emissive: '#000000' }));
+    for (let zone = 0; zone < 4; zone++) this.lampMats.push(new THREE.MeshLambertMaterial({ color: '#59607a', emissive: '#000000' }));
     for (const l of this.defs.lamps) {
       const m = new THREE.Mesh(geo, this.lampMats[l.zone]);
       m.position.set(l.x, l.y, l.z);
@@ -270,7 +321,7 @@ export class Game {
     this.rig.yaw = s.pos ? s.camYaw : this.defs.spawn.yaw;
     this.heading = this.rig.yaw + Math.PI;
     this.rig.snap(sp[0], sp[1], sp[2]);
-    const m = MOOD[Math.min(3, this.litCount())];
+    const m = MOOD[Math.min(LANTERN_COUNT, this.litCount())];
     if (!animate) {
       this.mood.sat = m.sat;
       this.mood.near = m.near;
@@ -278,6 +329,23 @@ export class Game {
       this.mood.fog.set(m.fog);
     }
     this.updateHUD();
+  }
+
+  private persistProfile(): void {
+    this.storageOk = writeProfile(this.profile) && this.storageOk;
+  }
+
+  /** Recommence l'aventure (et efface les résultats si all). Réglages et code conservés. */
+  private resetAdventure(all: boolean): void {
+    if (all) {
+      const keep = this.profile;
+      this.profile = { ...newProfile(), code: keep.code, dailyLimitMin: keep.dailyLimitMin, breakMin: keep.breakMin, required: keep.required, quality: keep.quality, bonus: keep.bonus, playtime: keep.playtime };
+      this.persistProfile();
+    }
+    clearSave();
+    this.hasSave = false;
+    this.save = newSave('Moka', 'roux');
+    this.showTitle();
   }
 
   private persist(): void {
@@ -368,6 +436,22 @@ export class Game {
       this.showTitle();
     });
     $('btn-help').addEventListener('click', () => this.showScreen('help'));
+    $('btn-parent-title').addEventListener('click', () => this.openParent('title'));
+    $('btn-parent-pause').addEventListener('click', () => this.openParent('pause'));
+    $('btn-break').addEventListener('click', () => {
+      this.sessionPlay = 0;
+      this.setState('play');
+    });
+    $('btn-limit-title').addEventListener('click', () => this.showTitle());
+    $('btn-limit-code').addEventListener('click', () => {
+      this.parentSpace.askCode('Code parent', () => {
+        const k = todayKey();
+        this.profile.bonus[k] = (this.profile.bonus[k] ?? 0) + 30;
+        this.persistProfile();
+        this.toast('+30 minutes', 'Accordées par un parent.');
+        this.setState('play');
+      }, () => {});
+    });
     $('btn-help-close').addEventListener('click', () => this.setState('pause'));
     $('btn-wardrobe').addEventListener('click', () => {
       this.renderWardrobe();
@@ -388,7 +472,53 @@ export class Game {
   }
 
   private showScreen(id: string | null): void {
-    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm']) $(s).hidden = s !== id;
+    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm', 'break', 'limit']) $(s).hidden = s !== id;
+  }
+
+  private openParent(from: State): void {
+    this.parentSpace.askCode('Espace parent', () => {
+      this.returnState = from;
+      this.state = 'parent';
+      this.parentSpace.open(() => {
+        if (this.returnState === 'title') this.showTitle();
+        else this.setState('pause');
+      });
+    }, () => {});
+  }
+
+  private showBreak(): void {
+    this.setState('break');
+    const min = this.profile.breakMin;
+    $('break-text').textContent = `${this.save.catName} se repose aussi. Tu joues depuis ${min} minutes : c'est le moment de faire une petite pause.`;
+    const btn = $<HTMLButtonElement>('btn-break');
+    btn.disabled = true;
+    this.breakTimer = 20;
+  }
+
+  private showLimit(): void {
+    this.persist();
+    this.setState('limit');
+    const min = Math.round((this.profile.playtime[todayKey()] ?? 0) / 60);
+    $('limit-text').textContent = `Tu as joué ${min} minutes aujourd'hui. ${this.save.catName} t'attendra demain sur les toits de Lumibrume !`;
+  }
+
+  /** Réglages graphiques (qualité choisie dans l'espace parent). */
+  private applyQuality(): void {
+    const q = this.profile.quality;
+    const dpr = devicePixelRatio || 1;
+    this.pixelRatio = q === 'basse' ? 1 : q === 'haute' ? Math.min(dpr, 2) : Math.min(dpr, 1.5);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.shadowsOn = q !== 'basse';
+    this.sunLight.castShadow = this.shadowsOn;
+    const size = q === 'haute' ? 2048 : 1024;
+    if (this.sunLight.shadow.mapSize.x !== size) {
+      this.sunLight.shadow.mapSize.set(size, size);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this.dust.points.visible = q !== 'basse';
+    this.perf = { frames: 0, time: 0, checked: q !== 'auto' };
+    this.resize();
   }
 
   private showTitle(): void {
@@ -410,6 +540,10 @@ export class Game {
   }
 
   private enterPlay(): void {
+    if (remainingToday(this.profile) <= 0) {
+      this.showLimit();
+      return;
+    }
     this.setState('play');
     this.cat.setCoat(this.save.coat);
     if (params.exo && !this.practice) {
@@ -421,8 +555,9 @@ export class Game {
 
   private setState(s: State): void {
     this.state = s;
-    this.showScreen(s === 'pause' ? 'pause' : null);
+    this.showScreen(s === 'pause' || s === 'break' || s === 'limit' ? s : null);
     $('hud').hidden = s !== 'play' && s !== 'pause';
+    $('dialog').classList.toggle('dim', s !== 'play');
     this.input.enabled = s === 'play';
     if (s !== 'play') this.input.resetTouches();
     if (s === 'pause') this.renderPauseStats();
@@ -436,8 +571,8 @@ export class Game {
 
   private renderPauseStats(): void {
     const s = this.save;
-    const min = Math.round((s.playtime[todayKey()] ?? 0) / 60);
-    $('pause-stats').textContent = `${s.catName} a trouvé ${s.croquettes.length} croquette${s.croquettes.length > 1 ? 's' : ''} sur ${this.croqs.length}, rallumé ${s.lanterns.length} lanterne${s.lanterns.length > 1 ? 's' : ''} sur 3. Temps de jeu aujourd'hui : ${min} min.`;
+    const min = Math.round((this.profile.playtime[todayKey()] ?? 0) / 60);
+    $('pause-stats').textContent = `${s.catName} a trouvé ${s.croquettes.length} croquette${s.croquettes.length > 1 ? 's' : ''} sur ${this.croqs.length}, rallumé ${s.lanterns.length} lanterne${s.lanterns.length > 1 ? 's' : ''} sur ${LANTERN_COUNT}. Temps de jeu aujourd'hui : ${min} min.`;
   }
 
   private renderWardrobe(): void {
@@ -482,8 +617,8 @@ export class Game {
 
   private updateHUD(): void {
     $('c-croq').querySelector('span')!.textContent = `${this.save.croquettes.length}/${this.croqs.length}`;
-    $('c-lant').querySelector('span')!.textContent = `${this.litCount()}/3`;
-    $('objective').textContent = OBJECTIVES[Math.min(3, this.litCount())];
+    $('c-lant').querySelector('span')!.textContent = `${this.litCount()}/${LANTERN_COUNT}`;
+    $('objective').textContent = OBJECTIVES[Math.min(LANTERN_COUNT, this.litCount())];
   }
 
   private bump(id: string): void {
@@ -520,11 +655,13 @@ export class Game {
   }
 
   // ───────────────────────────── Exercices et lanternes ─────────────────────────────
-  private openExercise(subject: Subject, title: string, lantern: Lantern | null): void {
+  private openExercise(subject: LanternSubject, title: string, lantern: Lantern | null): void {
     this.setState('exo');
     $('prompt').hidden = true;
-    this.exercise.start(subject, title, (ok) => {
-      this.setState('play');
+    const required = this.profile.required + (lantern?.def.id === 'l4' ? 1 : 0);
+    this.exercise.start(subject, title, required, (ok) => {
+      if (this.state !== 'limit') this.setState('play');
+      if (this.state === 'limit') return;
       if (ok && lantern) this.lightLantern(lantern);
       else if (!ok && lantern) this.say('Pas grave ! Reviens quand tu veux : la lanterne t\'attendra.');
       else if (ok) this.toast('Entraînement réussi !');
@@ -537,7 +674,7 @@ export class Game {
     this.save.lanterns.push(l.def.id);
     l.setLit(true, true);
     this.openFog(l.def.opens, true);
-    this.refreshLamps();
+    this.refreshLamps(true);
     this.updateHUD();
     this.bump('c-lant');
     this.toast(`${l.def.title} rallumée !`, 'La brume recule…');
@@ -546,9 +683,12 @@ export class Game {
       this.say('Elle brille ! Regarde, la brume recule vers le nord…');
       this.say('Le passage vers la Cour des Horlogers est ouvert. Trouvons la Lanterne des Nombres !');
     } else if (l.def.id === 'l2') {
-      this.say('Les nombres dansent de nouveau ! La brume a quitté le pied de la Tour de l\'Horloge.');
-      this.say('Grimpe tout en haut : la Lanterne des Voyageurs nous attend.');
+      this.say('Les nombres dansent de nouveau ! La brume s\'est retirée vers la falaise.');
+      this.say('Là-bas, la Capitainerie… Sa lanterne guidait les bateaux. Cherche un chemin pour monter sur son toit.');
     } else if (l.def.id === 'l3') {
+      this.say('Hello, hello ! La Lanterne des Voyageurs brille. Regarde : la brume quitte la Tour de l\'Horloge !');
+      this.say('Tout en haut, la Grande Lanterne t\'attend. Ses énigmes mélangent tout ce que tu sais !');
+    } else if (l.def.id === 'l4') {
       this.say(`Regarde, ${n} ! Là-bas, sur la mer… le Grand Phare !`);
       this.say('Il est éteint lui aussi. Ce sera notre prochain voyage. En attendant, voici un cadeau : le Grelot doré !');
       if (!this.save.accessories.includes('grelot')) {
@@ -565,14 +705,15 @@ export class Game {
     for (let i = this.boxes.length - 1; i >= 0; i--) if (this.boxes[i].tag === id) this.boxes.splice(i, 1);
   }
 
-  private refreshLamps(): void {
+  private refreshLamps(animate = false): void {
+    for (const sg of this.signs) sg.setOn(sg.def.zone >= 0 && this.save.lanterns.includes(`l${sg.def.zone + 1}`), animate);
     this.lampMats.forEach((m, zone) => {
       const on = this.save.lanterns.includes(`l${zone + 1}`);
       m.emissive.set(on ? '#ffb733' : '#000000');
       m.color.set(on ? '#ffe3a1' : '#59607a');
       this.lampHalos[zone].forEach((h) => (h.visible = on));
     });
-    this.beam.visible = this.save.lanterns.includes('l3');
+    this.beam.visible = this.save.lanterns.includes('l4');
   }
 
   // ───────────────────────────── Boucle ─────────────────────────────
@@ -597,6 +738,12 @@ export class Game {
     if (this.state === 'play') this.updatePlay(dt, ev);
     else if (this.state === 'title' || this.state === 'naming') this.updateTitleCam(dt);
     else if (ev.pause && this.state === 'pause') this.setState('play');
+    if (this.state === 'break') {
+      this.breakTimer -= dt;
+      const btn = $<HTMLButtonElement>('btn-break');
+      btn.disabled = this.breakTimer > 0;
+      btn.textContent = this.breakTimer > 0 ? `Reprendre dans ${Math.ceil(this.breakTimer)} s` : 'Reprendre';
+    }
 
     if (this.state === 'play' || this.state === 'exo') this.trackTime(dt);
     this.updateWorld(dt);
@@ -762,20 +909,31 @@ export class Game {
   private trackTime(dt: number): void {
     if (document.hidden) return;
     this.playAcc += dt;
+    this.sessionPlay += dt;
     if (this.playAcc >= 1) {
-      addPlaytime(this.save, Math.floor(this.playAcc));
+      addPlaytime(this.profile, Math.floor(this.playAcc));
       this.playAcc -= Math.floor(this.playAcc);
+      if (remainingToday(this.profile) <= 0) {
+        if (this.exercise.open) this.exercise.close(false);
+        this.showLimit();
+        return;
+      }
+      if (this.state === 'play' && this.profile.breakMin && this.sessionPlay >= this.profile.breakMin * 60) {
+        this.showBreak();
+        return;
+      }
     }
     this.saveTimer += dt;
     if (this.saveTimer > 10) {
       this.saveTimer = 0;
       this.persist();
+      this.persistProfile();
     }
   }
 
   private updateWorld(dt: number): void {
     // Ambiance qui évolue doucement vers celle du nombre de lanternes allumées
-    const m = MOOD[Math.min(3, this.litCount())];
+    const m = MOOD[Math.min(LANTERN_COUNT, this.litCount())];
     const k = Math.min(1, dt * 0.6);
     this.mood.sat += (m.sat - this.mood.sat) * k;
     this.mood.near += (m.near - this.mood.near) * k;
@@ -794,6 +952,15 @@ export class Game {
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
 
     const p = this.body.pos;
+    // L'ombre du soleil suit le chat (alignée sur les texels pour éviter le scintillement)
+    if (this.shadowsOn) {
+      const step = 32 / this.sunLight.shadow.mapSize.x;
+      const cx = Math.round(p.x / step) * step, cz = Math.round(p.z / step) * step;
+      this.sunLight.target.position.set(cx, 0, cz);
+      this.sunLight.position.set(cx - 22, 26, cz + 14);
+    }
+    for (const sg of this.signs) sg.update(dt, this.time);
+    if (this.dust.points.visible) this.dust.update(this.time, new THREE.Vector3(p.x, p.y, p.z));
     for (const l of this.lanterns) l.update(dt, l === this.nearLantern);
     for (const c of this.croqs) if (c.group.visible) c.update(dt);
     for (const c of this.accs) if (c.group.visible) c.update(dt);
@@ -818,6 +985,10 @@ export class Game {
         this.pixelRatio = 1;
         this.renderer.setPixelRatio(1);
         this.resize();
+        this.perf = { frames: 0, time: 0, checked: false };
+      } else if (avg < 30 && this.shadowsOn) {
+        this.shadowsOn = false;
+        this.sunLight.castShadow = false;
       }
     }
   }

@@ -16,7 +16,7 @@ export const ACCESSORIES: Record<string, { label: string; slot: 'cou' | 'tete' |
 };
 
 const lambert = (color: string, emissive?: string) =>
-  new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: emissive ?? '#000000' });
+  new THREE.MeshLambertMaterial({ color, emissive: emissive ?? '#000000' });
 
 export class CatModel {
   readonly root = new THREE.Group();
@@ -34,7 +34,7 @@ export class CatModel {
   constructor(coat: string) {
     const c = COATS[coat] ?? COATS.roux;
     this.mats = { body: lambert(c.body), dark: lambert(c.dark), light: lambert(c.light), eye: lambert('#111111', c.eye) };
-    const ico = new THREE.IcosahedronGeometry(1, 1);
+    const ico = new THREE.SphereGeometry(1, 20, 14);
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number], s: [number, number, number], r: [number, number, number] = [0, 0, 0]) => {
       const o = new THREE.Mesh(g, m);
       o.position.set(...p);
@@ -62,6 +62,11 @@ export class CatModel {
       ear.add(mesh(new THREE.ConeGeometry(1, 1, 4), lambert('#f0a3a8'), [0, -0.08, 0.35], [0.55, 0.7, 0.4]));
       ear.name = 'ear';
       this.head.add(ear);
+      // moustaches
+      for (let k = 0; k < 3; k++) {
+        const wh = mesh(new THREE.BoxGeometry(1, 1, 1), lambert('#f4f0e6'), [sx * 0.1, -0.03 + k * 0.012, 0.115], [0.13, 0.004, 0.004], [0, sx * 0.25, sx * (0.12 - k * 0.12)]);
+        this.head.add(wh);
+      }
     }
     // Pattes (pivot à la hanche)
     const legGeo = new THREE.CylinderGeometry(0.04, 0.035, 0.22, 6);
@@ -88,7 +93,7 @@ export class CatModel {
     }
     this.buildAccessories();
     this.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
   }
 

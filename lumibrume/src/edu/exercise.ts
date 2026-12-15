@@ -1,13 +1,12 @@
 // Fenêtre d'exercice (HTML par-dessus la 3D). Il faut 3 bonnes réponses pour rallumer une lanterne.
-import { recordAnswer, type SaveData, type Subject } from '../save';
+import { recordAnswer, SUBJECTS, type LanternSubject, type Profile } from '../save';
 import { numberMatches, pickQuestion, type Question } from './questions';
 
-export const REQUIRED_CORRECT = 3;
-
-const SUBJECT_STYLE: Record<Subject, { label: string; cls: string }> = {
+const SUBJECT_STYLE: Record<LanternSubject, { label: string; cls: string }> = {
   francais: { label: 'Français', cls: 'fr' },
   maths: { label: 'Maths', cls: 'ma' },
   anglais: { label: 'Anglais', cls: 'en' },
+  mixte: { label: 'Tout mélangé', cls: 'mx' },
 };
 
 const PRAISE = ['Bravo !', 'Exact !', 'Super !', 'Bien joué !', 'Parfait !'];
@@ -23,7 +22,9 @@ export class ExercisePanel {
   private feedback = this.el.querySelector<HTMLElement>('.exo-feedback')!;
   private closeBtn = this.el.querySelector<HTMLButtonElement>('.exo-close')!;
 
-  private subject: Subject = 'francais';
+  private subject: LanternSubject = 'francais';
+  private required = 3;
+  private asked = 0;
   private correct = 0;
   private q: Question | null = null;
   private recent: string[] = [];
@@ -32,7 +33,7 @@ export class ExercisePanel {
   private onDone: (success: boolean) => void = () => {};
   open = false;
 
-  constructor(private getSave: () => SaveData, private persist: () => void) {
+  constructor(private getProfile: () => Profile, private persist: () => void) {
     this.closeBtn.addEventListener('click', () => this.close(false));
     addEventListener('keydown', (e) => {
       if (!this.open || !this.q) return;
@@ -59,8 +60,10 @@ export class ExercisePanel {
     });
   }
 
-  start(subject: Subject, title: string, onDone: (success: boolean) => void): void {
+  start(subject: LanternSubject, title: string, required: number, onDone: (success: boolean) => void): void {
     this.subject = subject;
+    this.required = required;
+    this.asked = 0;
     this.correct = 0;
     this.onDone = onDone;
     this.open = true;
@@ -72,12 +75,16 @@ export class ExercisePanel {
   }
 
   private renderDots(): void {
-    this.dots.innerHTML = Array.from({ length: REQUIRED_CORRECT }, (_, i) => `<span class="${i < this.correct ? 'on' : ''}"></span>`).join('');
+    this.dots.innerHTML = Array.from({ length: this.required }, (_, i) => `<span class="${i < this.correct ? 'on' : ''}"></span>`).join('');
   }
 
   private next(): void {
-    const save = this.getSave();
-    this.q = pickQuestion(this.subject, save.stats[this.subject], this.recent);
+    const profile = this.getProfile();
+    const subj = this.subject === 'mixte' ? SUBJECTS[this.asked % 3] : this.subject;
+    this.asked++;
+    this.q = pickQuestion(subj, profile.stats[subj], this.recent);
+    this.tag.textContent = this.subject === 'mixte' ? SUBJECT_STYLE[subj].label : SUBJECT_STYLE[this.subject].label;
+    this.el.dataset.subject = SUBJECT_STYLE[subj].cls;
     this.recent.push(this.q.key);
     if (this.recent.length > 12) this.recent.shift();
     this.locked = false;
@@ -133,8 +140,7 @@ export class ExercisePanel {
     const q = this.q;
     const ok = q.kind === 'number' ? numberMatches(given, q.answer) : given === q.answer;
     this.locked = true;
-    const save = this.getSave();
-    recordAnswer(save, q.subject, q.notion, ok, q.prompt, given, q.kind === 'number' ? q.answer.replace('.', ',') : q.answer);
+    recordAnswer(this.getProfile(), q.subject, q.notion, ok, q.prompt, given, q.kind === 'number' ? q.answer.replace('.', ',') : q.answer);
     this.persist();
 
     // Marquer les boutons
@@ -149,7 +155,7 @@ export class ExercisePanel {
 
     if (ok) this.correct++;
     this.renderDots();
-    const done = this.correct >= REQUIRED_CORRECT;
+    const done = this.correct >= this.required;
     this.feedback.hidden = false;
     this.feedback.className = `exo-feedback ${ok ? 'ok' : 'ko'}`;
     const answerText = q.kind === 'number' ? q.answer.replace('.', ',') : q.answer;
