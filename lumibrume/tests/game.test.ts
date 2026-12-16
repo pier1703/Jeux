@@ -21,6 +21,7 @@ describe('questions', () => {
             if (q.kind === 'choice') {
               expect(q.choices).toContain(q.answer);
               expect(new Set(q.choices).size).toBe(q.choices!.length);
+              expect(q.choices!.length).toBeGreaterThanOrEqual(2);
             } else {
               expect(Number.isFinite(parseFloat(q.answer))).toBe(true);
               expect(parseFloat(q.answer)).toBeGreaterThanOrEqual(0);

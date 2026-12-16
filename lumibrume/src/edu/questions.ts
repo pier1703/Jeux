@@ -113,6 +113,14 @@ const MATHS: Record<string, Gen[]> = {
       const [a, w, e] = pick(sets);
       return choice('maths', 'Fractions', 'Quelle fraction est égale à 1/2 ?', a, w, e);
     },
+    () => {
+      const n = int(1, 9);
+      return choice('maths', 'Fractions', `Quelle écriture décimale correspond à ${n}/10 ?`, fr(n / 10), [fr(n), fr(n / 100), `${n},10`], `${n}/10, c'est ${n} dixième${n > 1 ? 's' : ''} : ${fr(n / 10)}.`);
+    },
+    () => {
+      const d = pick([3, 4, 5, 8]), n = int(d + 1, d * 2 - 1);
+      return choice('maths', 'Fractions', `La fraction ${n}/${d} est-elle…`, 'plus grande que 1', ['plus petite que 1', 'égale à 1', 'égale à 0'], `Le numérateur (${n}) est plus grand que le dénominateur (${d}) : ${n}/${d} > 1.`);
+    },
   ],
   'Mesures et conversions': [
     () => {
@@ -166,6 +174,52 @@ const MATHS: Record<string, Gen[]> = {
         `En 1 h : ${v} km. En ${t} h : ${t} fois plus, soit ${v} × ${t} = ${v * t} km.`);
     },
   ],
+  'Géométrie': [
+    () => {
+      const shapes: [string, number][] = [['un triangle', 3], ['un carré', 4], ['un rectangle', 4], ['un pentagone', 5], ['un hexagone', 6], ['un octogone', 8]];
+      const [name, n] = pick(shapes);
+      return num('Géométrie', `Combien de côtés a ${name} ?`, n, `${name[0].toUpperCase() + name.slice(1)} a ${n} côtés.`);
+    },
+    () => choice('maths', 'Géométrie', 'Combien d\'angles droits a un rectangle ?', '4', ['2', '0', '3'], 'Un rectangle a 4 angles droits, comme un carré.'),
+    () => {
+      const r = int(2, 9);
+      return num('Géométrie', `Le bassin du jardin est un cercle de rayon ${r} m. Quel est son diamètre (en m) ?`, 2 * r, `Le diamètre vaut 2 fois le rayon : 2 × ${r} = ${2 * r} m.`);
+    },
+    () => choice('maths', 'Géométrie', 'Quelle lettre a un axe de symétrie vertical ?', 'A', ['F', 'G', 'R'], 'Si on plie le A en deux de haut en bas, les deux moitiés se superposent.'),
+    () => choice('maths', 'Géométrie', 'Un triangle qui a 3 côtés de même longueur est…', 'équilatéral', ['rectangle', 'isocèle seulement', 'quelconque'], 'Équi-latéral : « côtés égaux ». Ses 3 angles sont aussi égaux.'),
+  ],
+  'Calcul mental': [
+    () => {
+      const a = int(12, 49);
+      return num('Calcul mental', `Le meunier a ${a} sacs de farine. Il en reçoit le double. Combien de sacs reçoit-il ?`, a * 2, `Le double de ${a}, c'est ${a} + ${a} = ${a * 2}.`);
+    },
+    () => {
+      const a = int(6, 49) * 2;
+      return num('Calcul mental', `Quelle est la moitié de ${a} ?`, a / 2, `${a} ÷ 2 = ${a / 2}.`);
+    },
+    () => {
+      const a = int(11, 99), b = pick([9, 19, 29]);
+      return num('Calcul mental', `Calcule : ${a} + ${b}`, a + b, `Astuce : + ${b} c'est + ${b + 1} − 1 : ${a} + ${b + 1} = ${a + b + 1}, puis − 1 = ${a + b}.`);
+    },
+    () => {
+      const a = int(3, 9), b = pick([25, 50]);
+      return num('Calcul mental', `Calcule : ${a} × ${b}`, a * b, b === 25 ? `${a} × 25 = ${a} × 100 ÷ 4 = ${a * b}.` : `${a} × 50 = ${a} × 100 ÷ 2 = ${a * b}.`);
+    },
+  ],
+  'Durées': [
+    () => {
+      const h = int(8, 16), m = pick([0, 15, 30, 45]), d = pick([20, 30, 45, 50]);
+      const end = h * 60 + m + d;
+      const hh = Math.floor(end / 60), mm = end % 60;
+      return choice('maths', 'Durées', `Le marché ouvre à ${h} h ${String(m).padStart(2, '0')}. Le chat y reste ${d} minutes. À quelle heure repart-il ?`, `${hh} h ${String(mm).padStart(2, '0')}`,
+        [...new Set([`${hh} h ${String((mm + 10) % 60).padStart(2, '0')}`, `${h + 1} h ${String(d).padStart(2, '0')}`, `${h} h ${String(m + d).padStart(2, '0')}`, `${hh + 1} h ${String(mm).padStart(2, '0')}`])].filter((x) => x !== `${hh} h ${String(mm).padStart(2, '0')}`).slice(0, 3),
+        `${h} h ${String(m).padStart(2, '0')} + ${d} min = ${hh} h ${String(mm).padStart(2, '0')} (60 minutes font 1 heure).`);
+    },
+    () => {
+      const a = int(2, 5);
+      return num('Durées', `Les ailes du moulin font un tour en ${a} secondes. Combien de tours en 1 minute ?`, 60 / a, `1 min = 60 s, et 60 ÷ ${a} = ${60 / a} tours.`);
+    },
+  ],
   'Périmètre et aire': [
     () => {
       const L = int(5, 12), l = int(2, L - 1);
@@ -192,6 +246,14 @@ const FRANCAIS: Record<string, Item[]> = {
     ['Le pêcheur répare ___ filets.', 'ses', ['ces'], 'Les filets sont à lui : « ses » (on peut dire « les siens »).'],
     ['Les enfants ___ vu la brume.', 'ont', ['on'], 'On peut dire « avaient » : c\'est le verbe avoir, donc « ont ».'],
     ['___ voit la mer depuis la tour.', 'On', ['Ont'], 'On peut remplacer par « il » : c\'est le pronom « on ».'],
+    ['___ se cache la dernière lanterne ?', 'Où', ['Ou'], '« Où » indique un lieu (il a un accent). « Ou » veut dire « ou bien ».'],
+    ['Tu préfères la serre ___ le moulin ?', 'ou', ['où'], 'On peut dire « ou bien » : c\'est « ou » sans accent.'],
+    ['Le chat ___ faufile entre les fleurs.', 'se', ['ce'], '« Se faufiler » : « se » va avec le verbe (je me faufile, il se faufile).'],
+    ['___ moulin est très ancien.', 'Ce', ['Se'], 'On peut dire « ce moulin-là » : c\'est le déterminant « ce ».'],
+    ['La luciole est ___, au-dessus du bassin.', 'là', ['la'], '« Là » indique un endroit (on peut dire « là-bas »).'],
+    ['Le chat regarde ___ lune.', 'la', ['là'], '« La » est un déterminant devant le nom « lune ».'],
+    ['Lumo ___ envolé vers la colline.', 's\'est', ['c\'est', 'ses'], 'Verbe « s\'envoler » au passé composé : il s\'est envolé.'],
+    ['___ la plus belle vue de la ville !', 'C\'est', ['S\'est', 'Ses'], 'On peut dire « cela est » : c\'est.'],
   ],
   'Conjugaison': [
     ['Futur — nous (grimper) sur la tour.', 'grimperons', ['grimpons', 'grimpions', 'grimperont'], 'Au futur, avec « nous » : -rons → nous grimperons.'],
@@ -204,6 +266,13 @@ const FRANCAIS: Record<string, Item[]> = {
     ['Passé composé — elles (venir).', 'sont venues', ['ont venu', 'sont venu', 'venaient'], 'Venir se conjugue avec être : le participe s\'accorde avec « elles ».'],
     ['Futur — je (pouvoir).', 'pourrai', ['pouvrai', 'peux', 'pourrais'], 'Futur de pouvoir : je pourrai (avec deux r).'],
     ['Présent — ils (prendre).', 'prennent', ['prenent', 'prendent', 'prenons'], 'Présent de prendre : ils prennent (deux n).'],
+    ['Passé simple — il (marcher).', 'marcha', ['marchait', 'marchera', 'marchat'], 'Passé simple des verbes en -er, avec « il » : -a → il marcha.'],
+    ['Passé simple — ils (chanter).', 'chantèrent', ['chantaient', 'chanteront', 'chantirent'], 'Verbes en -er, avec « ils » : -èrent → ils chantèrent.'],
+    ['Passé simple — il (être).', 'fut', ['était', 'sera', 'fût'], 'Passé simple du verbe être : il fut.'],
+    ['Passé simple — elle (avoir).', 'eut', ['avait', 'aura', 'ut'], 'Passé simple du verbe avoir : elle eut.'],
+    ['Futur — tu (voir).', 'verras', ['voiras', 'vois', 'voyais'], 'Le verbe voir change de radical au futur : tu verras.'],
+    ['Présent — nous (manger).', 'mangeons', ['mangons', 'mangeont', 'mangions'], 'On garde le e devant -ons pour garder le son « je » : nous mangeons.'],
+    ['Impératif — (grimper), 2e personne du singulier.', 'grimpe', ['grimpes', 'grimpez', 'grimpons'], 'À l\'impératif, les verbes en -er n\'ont pas de s : grimpe !'],
   ],
   'Accords': [
     ['Les lanternes ___ dans la nuit. (briller)', 'brillent', ['brille', 'brilles'], 'Le sujet « les lanternes » est au pluriel : -ent.'],
@@ -213,6 +282,11 @@ const FRANCAIS: Record<string, Item[]> = {
     ['Un cheval → des ___', 'chevaux', ['chevals', 'chevaus'], 'Les noms en -al font souvent -aux au pluriel.'],
     ['Un festival → des ___', 'festivals', ['festivaux', 'festivales'], 'Exception : festival, bal, carnaval, chacal… prennent un s.'],
     ['Un bijou → des ___', 'bijoux', ['bijous', 'bijou'], 'Bijou, caillou, chou, genou, hibou, joujou, pou prennent un x.'],
+    ['Les fleurs sont ___ ce matin. (arrivé)', 'arrivées', ['arrivé', 'arrivés', 'arriver'], 'Avec être, le participe passé s\'accorde avec le sujet « les fleurs » (féminin pluriel).'],
+    ['La lanterne a ___ toute la nuit. (brillé)', 'brillé', ['brillée', 'briller', 'brillés'], 'Avec avoir, le participe passé ne s\'accorde pas avec le sujet.'],
+    ['Un oiseau → des ___', 'oiseaux', ['oiseaus', 'oiseau'], 'Les noms en -eau prennent un x au pluriel.'],
+    ['Les ailes du moulin ___ lentement. (tourner)', 'tournent', ['tourne', 'tournes', 'tourner'], 'Le sujet est « les ailes » (pluriel), pas « moulin » : tournent.'],
+    ['Des pommes ___ (vert)', 'vertes', ['verts', 'vert', 'verte'], '« Pommes » est féminin pluriel : vertes.'],
   ],
   'Grammaire': [
     ['Dans « Le petit chat dort », quelle est la nature de « petit » ?', 'adjectif', ['nom', 'verbe', 'déterminant'], '« Petit » précise le nom « chat » : c\'est un adjectif.'],
@@ -220,6 +294,11 @@ const FRANCAIS: Record<string, Item[]> = {
     ['Dans « La brume cache la ville », quel est le sujet ?', 'La brume', ['cache', 'la ville'], 'C\'est la brume qui cache : « La brume » est le sujet.'],
     ['Dans « Lumo éclaire le chemin », quel est le verbe ?', 'éclaire', ['Lumo', 'chemin'], '« Éclaire » se conjugue (Lumo éclairait) : c\'est le verbe.'],
     ['Dans « Le marin répare son bateau », quel est le COD ?', 'son bateau', ['Le marin', 'répare'], 'Le marin répare quoi ? son bateau : c\'est le COD.'],
+    ['« Quelle belle vue ! » est une phrase…', 'exclamative', ['interrogative', 'déclarative', 'impérative'], 'Elle exprime une émotion et finit par un point d\'exclamation.'],
+    ['« Monte sur le toit. » est une phrase…', 'impérative', ['interrogative', 'exclamative', 'déclarative'], 'Elle donne un ordre ou un conseil : phrase impérative.'],
+    ['Dans « Le soir, les lanternes brillent », que veut dire « Le soir » ?', 'quand (le temps)', ['où (le lieu)', 'comment (la manière)', 'qui (le sujet)'], '« Le soir » dit quand : c\'est un complément circonstanciel de temps.'],
+    ['Dans « Le chat dort sur le toit », que veut dire « sur le toit » ?', 'où (le lieu)', ['quand (le temps)', 'comment (la manière)', 'quoi (le COD)'], '« Sur le toit » dit où : c\'est un complément circonstanciel de lieu.'],
+    ['Dans « Il grimpe très vite », quel mot est un adverbe ?', 'très', ['grimpe', 'Il'], '« Très » modifie « vite » : c\'est un adverbe (vite aussi en est un).'],
   ],
   'Vocabulaire': [
     ['Un synonyme de « briller » :', 'scintiller', ['s\'éteindre', 'couler', 'grimper'], 'Scintiller veut dire briller par petits éclats.'],
@@ -227,6 +306,21 @@ const FRANCAIS: Record<string, Item[]> = {
     ['Quel mot est de la même famille que « mer » ?', 'marin', ['mère', 'maire', 'merle'], 'Marin, marée, maritime… viennent de « mer ».'],
     ['Que signifie « un phare » ?', 'une tour lumineuse qui guide les bateaux', ['un grand bateau', 'une lampe de poche', 'un pont'], 'Le phare éclaire la côte pour guider les bateaux la nuit.'],
     ['Que signifie « agile » ?', 'qui bouge avec facilité', ['qui est très lourd', 'qui a peur', 'qui dort beaucoup'], 'Un chat agile saute et grimpe avec facilité.'],
+    ['Le préfixe « re- » dans « rallumer » veut dire…', 'de nouveau', ['le contraire', 'avant', 'très'], 'Rallumer = allumer de nouveau.'],
+    ['Le contraire de « possible » :', 'impossible', ['dépossible', 'malpossible', 'repossible'], 'Le préfixe « im- » (devant p, b, m) donne le contraire.'],
+    ['Quel mot est de la même famille que « jardin » ?', 'jardinier', ['jaune', 'jaune d\'œuf', 'jarre'], 'Jardinier, jardiner, jardinage… viennent de « jardin ».'],
+    ['« Avoir un chat dans la gorge » veut dire…', 'avoir du mal à parler', ['avoir avalé un chat', 'avoir faim', 'ronronner'], 'C\'est une expression au sens figuré : la voix est enrouée.'],
+    ['Un synonyme de « grimper » :', 'escalader', ['dévaler', 'glisser', 'tomber'], 'Grimper et escalader veulent dire monter en s\'aidant des pattes.'],
+    ['Que signifie « un aqueduc » ?', 'un pont qui transporte de l\'eau', ['un bateau à voiles', 'une tour d\'horloge', 'un grand moulin'], 'Aque- vient du latin « aqua », l\'eau : l\'aqueduc conduit l\'eau.'],
+  ],
+  'Orthographe': [
+    ['Complète : la te___pête', 'm', ['n'], 'Devant m, b et p, on écrit m au lieu de n : une tempête.'],
+    ['Complète : une la___pe', 'm', ['n'], 'Devant p, on écrit m : une lampe.'],
+    ['Complète : un ja___bon', 'm', ['n'], 'Devant b, on écrit m : un jambon.'],
+    ['Complète : il va gri___ sur le toit.', 'mper', ['mpé', 'mpez'], 'Après « va », le verbe est à l\'infinitif : grimper (on peut dire « va mordre »).'],
+    ['Complète : le chat a gri___ sur le toit.', 'mpé', ['mper', 'mpez'], 'Après « a », c\'est le participe passé : grimpé (on peut dire « a mordu »).'],
+    ['Quel mot est bien écrit ?', 'toujours', ['toujour', 'toujoure', 'toujourt'], '« Toujours » prend toujours un s !'],
+    ['Quel mot est bien écrit ?', 'beaucoup', ['beaucou', 'baucoup', 'beaucoupe'], 'Beaucoup : eau + coup.'],
   ],
 };
 
@@ -266,6 +360,29 @@ const ANGLAIS: Record<string, Item[]> = {
     ['Que veut dire « a wave » ?', 'une vague', ['un vent', 'un mur', 'une ville'], 'A wave = une vague.'],
     ['Que veut dire « the harbour » ?', 'le port', ['la plage', 'le phare', 'la colline'], 'The harbour = le port.'],
   ],
+  'Le jardin': [
+    ['Que veut dire « a flower » ?', 'une fleur', ['une farine', 'un étage', 'une flèche'], 'A flower = une fleur.'],
+    ['Comment dit-on « un arbre » ?', 'a tree', ['a three', 'a street', 'a train'], 'Un arbre = a tree (three = trois).'],
+    ['Que veut dire « an apple » ?', 'une pomme', ['une abeille', 'une poire', 'un avion'], 'An apple = une pomme.'],
+    ['Comment dit-on « un jardin » ?', 'a garden', ['a guardian', 'a kitchen', 'a garage'], 'Un jardin = a garden.'],
+    ['Que veut dire « a bee » ?', 'une abeille', ['un lit', 'une bière', 'un bébé'], 'A bee = une abeille, comme celles des ruches.'],
+    ['Comment dit-on « le soleil » ?', 'the sun', ['the son', 'the sea', 'the star'], 'Le soleil = the sun.'],
+    ['Que veut dire « a star » ?', 'une étoile', ['un départ', 'une pierre', 'un escalier'], 'A star = une étoile (comme la Lanterne des Étoiles).'],
+    ['Que veut dire « water » ?', 'l\'eau', ['le vent', 'la terre', 'le feu'], 'Water = l\'eau, celle de l\'aqueduc.'],
+  ],
+  'Les vêtements': [
+    ['Que veut dire « a hat » ?', 'un chapeau', ['un chat', 'une chaise', 'un cœur'], 'A hat = un chapeau (a cat = un chat !).'],
+    ['Comment dit-on « une écharpe » ?', 'a scarf', ['a scar', 'a shirt', 'a sock'], 'Une écharpe = a scarf.'],
+    ['Que veut dire « a coat » ?', 'un manteau', ['un chat', 'une côte', 'un bateau'], 'A coat = un manteau.'],
+    ['Comment dit-on « des chaussures » ?', 'shoes', ['socks', 'shirts', 'shorts'], 'Des chaussures = shoes.'],
+  ],
+  'Le corps': [
+    ['Que veut dire « the head » ?', 'la tête', ['la main', 'le cœur', 'le lit'], 'The head = la tête.'],
+    ['Comment dit-on « une oreille » ?', 'an ear', ['an eye', 'a nose', 'a year'], 'Une oreille = an ear (an eye = un œil).'],
+    ['Que veut dire « a tail » ?', 'une queue', ['une table', 'une histoire', 'une tête'], 'A tail = une queue, comme celle du chat.'],
+    ['Comment dit-on « les yeux » ?', 'the eyes', ['the ears', 'the eggs', 'the legs'], 'Les yeux = the eyes.'],
+    ['Que veut dire « a leg » ?', 'une jambe (une patte)', ['un légume', 'une lettre', 'un lit'], 'A leg = une jambe, ou une patte pour un animal.'],
+  ],
   'Phrases': [
     ['« I am ten years old » veut dire…', 'J\'ai dix ans.', ['Je suis à dix.', 'Il a dix ans.', 'J\'ai dix chats.'], 'En anglais, on dit « je suis dix ans vieux » : I am ten years old.'],
     ['Comment dire « Je m\'appelle Lumo » ?', 'My name is Lumo.', ['I am name Lumo.', 'Your name is Lumo.', 'His name is Lumo.'], 'Je m\'appelle… = My name is…'],
@@ -274,6 +391,13 @@ const ANGLAIS: Record<string, Item[]> = {
     ['Complète : They ___ happy.', 'are', ['is', 'am', 'has'], 'They are (ils sont).'],
     ['The cat is ___ the box. (sur)', 'on', ['in', 'under', 'at'], 'On = sur, in = dans, under = sous.'],
     ['« Where is the cat? » veut dire…', 'Où est le chat ?', ['Qui est le chat ?', 'Quand vient le chat ?', 'Le chat est là.'], 'Where = où.'],
+    ['The bird is ___ the tree. (dans)', 'in', ['on', 'under', 'next'], 'In = dans.'],
+    ['The mouse is ___ the table. (sous)', 'under', ['on', 'in', 'behind'], 'Under = sous.'],
+    ['« I like apples » veut dire…', 'J\'aime les pommes.', ['Je mange des pommes.', 'Je suis une pomme.', 'Il aime les pommes.'], 'I like = j\'aime.'],
+    ['Comment dire « Je n\'aime pas la pluie » ?', 'I don\'t like rain.', ['I not like rain.', 'I like not rain.', 'I doesn\'t like rain.'], 'Pour dire « ne… pas » : don\'t + verbe.'],
+    ['« Can you climb? » veut dire…', 'Sais-tu grimper ?', ['Veux-tu manger ?', 'As-tu un chat ?', 'Où grimpes-tu ?'], 'Can = pouvoir / savoir, climb = grimper.'],
+    ['Complète : I ___ a cat. (avoir)', 'have', ['has', 'am', 'is'], 'Avec I, you, we, they : have.'],
+    ['« How many lanterns? » veut dire…', 'Combien de lanternes ?', ['Comment vont les lanternes ?', 'Où sont les lanternes ?', 'Quelle lanterne ?'], 'How many = combien.'],
   ],
 };
 
