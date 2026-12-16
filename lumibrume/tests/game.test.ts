@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATORS, numberMatches, pickQuestion, setRandom } from '../src/edu/questions';
 import { CatBody, PHYS, type Box } from '../src/physics';
-import { lastDays, migrate, migrateProfile, newProfile, recordAnswer, remainingToday, SUBJECTS, todayKey } from '../src/save';
+import { lastDays, migrate, migrateProfile, newProfile, recordAnswer, SUBJECTS } from '../src/save';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({ min: [x0, y0, z0], max: [x1, y1, z1], solid: true, cam: true });
 const ground = box(-50, -1, -50, 50, 0, 50);
@@ -132,7 +132,6 @@ describe('sauvegarde et profil parent', () => {
   it('code parent 1703 par défaut, 1 h par jour, pause toutes les 30 min', () => {
     const p = newProfile();
     expect(p.code).toBe('1703');
-    expect(p.dailyLimitMin).toBe(60);
     expect(p.breakMin).toBe(30);
   });
 
@@ -156,18 +155,6 @@ describe('sauvegarde et profil parent', () => {
     expect(p.errors.length).toBe(30);
   });
 
-  it('calcule le temps restant avec le bonus parent', () => {
-    const p = newProfile();
-    const d = new Date(2026, 11, 15, 10);
-    p.playtime[todayKey(d)] = 59 * 60;
-    expect(remainingToday(p, d)).toBe(60);
-    p.playtime[todayKey(d)] = 61 * 60;
-    expect(remainingToday(p, d)).toBeLessThan(0);
-    p.bonus[todayKey(d)] = 30;
-    expect(remainingToday(p, d)).toBe(29 * 60);
-    p.dailyLimitMin = 0;
-    expect(remainingToday(p, d)).toBe(Infinity);
-  });
 
   it('résume les 7 derniers jours', () => {
     const p = newProfile();

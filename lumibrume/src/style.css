@@ -191,7 +191,6 @@ body.touch .choice .k { display: none; }
 .bar-row em { font-style: normal; text-align: right; color: var(--muted); }
 .bar { position: relative; height: 16px; border-radius: 8px; background: var(--paper2); overflow: visible; }
 .bar i { display: block; height: 100%; border-radius: 8px; background: var(--teal); max-width: 100%; }
-.bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--terra); }
 .subjs { display: grid; gap: 12px; }
 .subj { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
 .subj strong { font-size: 20px; }

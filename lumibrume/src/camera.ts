@@ -5,7 +5,7 @@ import type { Box } from './physics';
 export class CameraRig {
   yaw = 0;
   pitch = 0.32;
-  distance = 4.2;
+  distance = 3.2;
   private curDist = 4.2;
   private target = new THREE.Vector3();
   private ray = new THREE.Ray();
@@ -15,7 +15,7 @@ export class CameraRig {
   constructor(readonly camera: THREE.PerspectiveCamera, private boxes: () => Box[]) {}
 
   snap(x: number, y: number, z: number): void {
-    this.target.set(x, y + 0.55, z);
+    this.target.set(x, y + 0.45, z);
     this.curDist = this.distance;
   }
 
@@ -27,7 +27,7 @@ export class CameraRig {
   update(dt: number, cat: { x: number; y: number; z: number }, look: { x: number; y: number }, zoom: number, autoFollow: { heading: number; amount: number }): void {
     this.yaw -= look.x * 0.0055;
     this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.004, -0.15, 1.15);
-    this.distance = THREE.MathUtils.clamp(this.distance + zoom * 0.4, 2.4, 7);
+    this.distance = THREE.MathUtils.clamp(this.distance + zoom * 0.4, 1.6, 7);
 
     // Recentrage doux derrière le chat quand il avance et qu'on ne touche pas à la caméra
     if (autoFollow.amount > 0) {
@@ -38,7 +38,7 @@ export class CameraRig {
     }
 
     // Cible lissée (un peu plus lente en vertical pour éviter les secousses aux sauts)
-    const ty = cat.y + 0.55;
+    const ty = cat.y + 0.45;
     this.target.x += (cat.x - this.target.x) * Math.min(1, dt * 12);
     this.target.z += (cat.z - this.target.z) * Math.min(1, dt * 12);
     this.target.y += (ty - this.target.y) * Math.min(1, dt * 6);

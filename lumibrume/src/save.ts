@@ -37,15 +37,11 @@ export interface Profile {
   v: 1;
   /** Code parent à 4 chiffres. */
   code: string;
-  /** Limite de jeu par jour en minutes (0 = aucune). */
-  dailyLimitMin: number;
   /** Rappel de pause toutes les N minutes (0 = aucun). */
   breakMin: number;
   /** Bonnes réponses nécessaires pour rallumer une lanterne. */
   required: number;
   quality: Quality;
-  /** Minutes ajoutées par le parent, par jour. */
-  bonus: Record<string, number>;
   /** Secondes de jeu par jour (clé AAAA-MM-JJ, heure locale). */
   playtime: Record<string, number>;
   stats: Record<Subject, Record<string, NotionStat>>;
@@ -65,11 +61,9 @@ export function newProfile(): Profile {
   return {
     v: 1,
     code: DEFAULT_CODE,
-    dailyLimitMin: 60,
     breakMin: 30,
     required: 3,
     quality: 'auto',
-    bonus: {},
     playtime: {},
     stats: { maths: {}, francais: {}, anglais: {} },
     errors: [],
@@ -107,11 +101,9 @@ export function migrateProfile(raw: unknown, legacySave?: unknown): Profile {
   const p = newProfile();
   const src = (raw && typeof raw === 'object' ? raw : legacySave && typeof legacySave === 'object' ? legacySave : {}) as Partial<Profile>;
   if (typeof src.code === 'string' && /^\d{4}$/.test(src.code)) p.code = src.code;
-  if (Number.isFinite(src.dailyLimitMin)) p.dailyLimitMin = Math.max(0, src.dailyLimitMin as number);
   if (Number.isFinite(src.breakMin)) p.breakMin = Math.max(0, src.breakMin as number);
   if (Number.isFinite(src.required)) p.required = Math.min(6, Math.max(1, src.required as number));
   if (src.quality === 'basse' || src.quality === 'haute' || src.quality === 'auto') p.quality = src.quality;
-  p.bonus = numRec(src.bonus);
   p.playtime = numRec(src.playtime);
   p.stats = {
     maths: { ...(src.stats?.maths ?? {}) },
@@ -171,13 +163,6 @@ export function recordAnswer(p: Profile, subject: Subject, notion: string, ok: b
 export function addPlaytime(p: Profile, seconds: number, d = new Date()): void {
   const k = todayKey(d);
   p.playtime[k] = (p.playtime[k] ?? 0) + seconds;
-}
-
-/** Secondes de jeu encore autorisées aujourd'hui (Infinity si pas de limite). */
-export function remainingToday(p: Profile, d = new Date()): number {
-  if (!p.dailyLimitMin) return Infinity;
-  const k = todayKey(d);
-  return (p.dailyLimitMin + (p.bonus[k] ?? 0)) * 60 - (p.playtime[k] ?? 0);
 }
 
 /** Les 7 derniers jours (du plus ancien à aujourd'hui) avec les minutes jouées. */

@@ -1,6 +1,6 @@
 // Espace parent (protégé par code) : temps de jeu, résultats, notions à retravailler, erreurs, réglages.
 import { notionsOf } from '../edu/questions';
-import { lastDays, SUBJECT_LABEL, SUBJECTS, todayKey, type Profile, type Quality } from '../save';
+import { lastDays, SUBJECT_LABEL, SUBJECTS, type Profile, type Quality } from '../save';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -99,12 +99,11 @@ export class ParentSpace {
   private render(): void {
     const p = this.d.profile();
     const days = lastDays(p);
-    const maxMin = Math.max(p.dailyLimitMin || 60, ...days.map((x) => x.minutes), 1);
+    const maxMin = Math.max(60, ...days.map((x) => x.minutes), 1);
     const week = days.reduce((a, x) => a + x.minutes, 0);
     const today = days[days.length - 1].minutes;
-    const bonus = p.bonus[todayKey()] ?? 0;
 
-    const bars = days.map((x) => `<div class="bar-row"><span>${x.label}</span><div class="bar"><i style="width:${(x.minutes / maxMin) * 100}%"></i>${p.dailyLimitMin ? `<b style="left:${(p.dailyLimitMin / maxMin) * 100}%"></b>` : ''}</div><em>${x.minutes} min</em></div>`).join('');
+    const bars = days.map((x) => `<div class="bar-row"><span>${x.label}</span><div class="bar"><i style="width:${(x.minutes / maxMin) * 100}%"></i></div><em>${x.minutes} min</em></div>`).join('');
 
     const subjects = SUBJECTS.map((s) => {
       let ok = 0, ko = 0;
@@ -145,7 +144,7 @@ export class ParentSpace {
     $('parent-body').innerHTML = `
       <section class="p-week">
         <h3>Temps de jeu</h3>
-        <p class="big"><strong>${today} min</strong> aujourd'hui${p.dailyLimitMin ? ` sur ${p.dailyLimitMin + bonus} autorisées` : ''} · ${week} min sur 7 jours</p>
+        <p class="big"><strong>${today} min</strong> aujourd'hui · ${week} min sur 7 jours</p>
         <div class="bars">${bars}</div>
       </section>
       <section>
@@ -163,11 +162,10 @@ export class ParentSpace {
       </section>
       <section class="p-settings">
         <h3>Réglages</h3>
-        <label>Temps de jeu par jour <select id="set-limit">${opt([[30, '30 min'], [45, '45 min'], [60, '1 heure'], [90, '1 h 30'], [120, '2 heures'], [0, 'Sans limite']], p.dailyLimitMin)}</select></label>
         <label>Rappel de pause <select id="set-break">${opt([[20, 'toutes les 20 min'], [30, 'toutes les 30 min'], [45, 'toutes les 45 min'], [0, 'jamais']], p.breakMin)}</select></label>
         <label>Bonnes réponses par lanterne <select id="set-required">${opt([[2, '2'], [3, '3'], [4, '4'], [5, '5']], p.required)}</select></label>
         <label>Qualité graphique <select id="set-quality">${opt([['auto', 'Automatique'], ['basse', 'Basse (tablette modeste)'], ['haute', 'Haute']], p.quality)}</select></label>
-        <div class="row"><button type="button" id="set-bonus">Ajouter 30 min aujourd'hui</button><span class="muted" id="bonus-msg">${bonus ? `+${bonus} min déjà ajoutées aujourd'hui` : ''}</span></div>
+        <p class="muted small">La durée de jeu quotidienne se règle avec le contrôle parental de la tablette (Family Link).</p>
       </section>
       <section class="p-settings">
         <h3>Le chat</h3>
@@ -186,11 +184,9 @@ export class ParentSpace {
       </section>`;
 
     const bind = (id: string, fn: (v: string) => void) => $(id).addEventListener('change', (e) => fn((e.target as HTMLSelectElement).value));
-    bind('set-limit', (v) => this.change(() => (p.dailyLimitMin = Number(v))));
     bind('set-break', (v) => this.change(() => (p.breakMin = Number(v))));
     bind('set-required', (v) => this.change(() => (p.required = Number(v))));
     bind('set-quality', (v) => this.change(() => (p.quality = v as Quality)));
-    $('set-bonus').addEventListener('click', () => this.change(() => (p.bonus[todayKey()] = (p.bonus[todayKey()] ?? 0) + 30), true));
     $('set-rename').addEventListener('click', () => {
       const v = ($('set-name') as HTMLInputElement).value.trim().replace(/[<>]/g, '').slice(0, 14);
       if (v) {
@@ -215,11 +211,10 @@ export class ParentSpace {
     this.confirmButton('reset-all', 'Confirmer : tout effacer ?', () => this.d.onResetAll());
   }
 
-  private change(fn: () => void, rerender = false): void {
+  private change(fn: () => void): void {
     fn();
     this.d.persist();
     this.d.onSettings();
-    if (rerender) this.render();
   }
 
   /** Bouton à double appui pour les actions irréversibles. */

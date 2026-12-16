@@ -6,14 +6,14 @@ import { ExercisePanel } from './edu/exercise';
 import { Input } from './input';
 import { params } from './params';
 import { CatBody, type Box } from './physics';
-import { addPlaytime, clearSave, loadProfile, loadSave, newProfile, newSave, remainingToday, todayKey, writeProfile, writeSave, type LanternSubject, type Profile, type SaveData, type Subject } from './save';
+import { addPlaytime, clearSave, loadProfile, loadSave, newProfile, newSave, todayKey, writeProfile, writeSave, type LanternSubject, type Profile, type SaveData, type Subject } from './save';
 import { ParentSpace } from './ui/parent';
 import { makeNoiseTexture, makeWorldMaterial } from './world/material';
 import { WorldBuilder, mulberry32 } from './world/builder';
 import { buildLevel, type LevelDefs } from './world/level';
 import { Collectible, Dust, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, patchSaturation, worldSat } from './world/props';
 
-type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'limit' | 'parent';
+type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'parent';
 const LANTERN_COUNT = 4;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -339,7 +339,7 @@ export class Game {
   private resetAdventure(all: boolean): void {
     if (all) {
       const keep = this.profile;
-      this.profile = { ...newProfile(), code: keep.code, dailyLimitMin: keep.dailyLimitMin, breakMin: keep.breakMin, required: keep.required, quality: keep.quality, bonus: keep.bonus, playtime: keep.playtime };
+      this.profile = { ...newProfile(), code: keep.code, breakMin: keep.breakMin, required: keep.required, quality: keep.quality, playtime: keep.playtime };
       this.persistProfile();
     }
     clearSave();
@@ -442,16 +442,6 @@ export class Game {
       this.sessionPlay = 0;
       this.setState('play');
     });
-    $('btn-limit-title').addEventListener('click', () => this.showTitle());
-    $('btn-limit-code').addEventListener('click', () => {
-      this.parentSpace.askCode('Code parent', () => {
-        const k = todayKey();
-        this.profile.bonus[k] = (this.profile.bonus[k] ?? 0) + 30;
-        this.persistProfile();
-        this.toast('+30 minutes', 'Accordées par un parent.');
-        this.setState('play');
-      }, () => {});
-    });
     $('btn-help-close').addEventListener('click', () => this.setState('pause'));
     $('btn-wardrobe').addEventListener('click', () => {
       this.renderWardrobe();
@@ -472,7 +462,7 @@ export class Game {
   }
 
   private showScreen(id: string | null): void {
-    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm', 'break', 'limit']) $(s).hidden = s !== id;
+    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm', 'break']) $(s).hidden = s !== id;
   }
 
   private openParent(from: State): void {
@@ -493,13 +483,6 @@ export class Game {
     const btn = $<HTMLButtonElement>('btn-break');
     btn.disabled = true;
     this.breakTimer = 20;
-  }
-
-  private showLimit(): void {
-    this.persist();
-    this.setState('limit');
-    const min = Math.round((this.profile.playtime[todayKey()] ?? 0) / 60);
-    $('limit-text').textContent = `Tu as joué ${min} minutes aujourd'hui. ${this.save.catName} t'attendra demain sur les toits de Lumibrume !`;
   }
 
   /** Réglages graphiques (qualité choisie dans l'espace parent). */
@@ -540,10 +523,6 @@ export class Game {
   }
 
   private enterPlay(): void {
-    if (remainingToday(this.profile) <= 0) {
-      this.showLimit();
-      return;
-    }
     this.setState('play');
     this.cat.setCoat(this.save.coat);
     if (params.exo && !this.practice) {
@@ -555,7 +534,7 @@ export class Game {
 
   private setState(s: State): void {
     this.state = s;
-    this.showScreen(s === 'pause' || s === 'break' || s === 'limit' ? s : null);
+    this.showScreen(s === 'pause' || s === 'break' ? s : null);
     $('hud').hidden = s !== 'play' && s !== 'pause';
     $('dialog').classList.toggle('dim', s !== 'play');
     this.input.enabled = s === 'play';
@@ -660,8 +639,7 @@ export class Game {
     $('prompt').hidden = true;
     const required = this.profile.required + (lantern?.def.id === 'l4' ? 1 : 0);
     this.exercise.start(subject, title, required, (ok) => {
-      if (this.state !== 'limit') this.setState('play');
-      if (this.state === 'limit') return;
+      this.setState('play');
       if (ok && lantern) this.lightLantern(lantern);
       else if (!ok && lantern) this.say('Pas grave ! Reviens quand tu veux : la lanterne t\'attendra.');
       else if (ok) this.toast('Entraînement réussi !');
@@ -913,11 +891,6 @@ export class Game {
     if (this.playAcc >= 1) {
       addPlaytime(this.profile, Math.floor(this.playAcc));
       this.playAcc -= Math.floor(this.playAcc);
-      if (remainingToday(this.profile) <= 0) {
-        if (this.exercise.open) this.exercise.close(false);
-        this.showLimit();
-        return;
-      }
       if (this.state === 'play' && this.profile.breakMin && this.sessionPlay >= this.profile.breakMin * 60) {
         this.showBreak();
         return;

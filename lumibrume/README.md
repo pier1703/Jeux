@@ -11,11 +11,12 @@ français, maths ou anglais) fait reculer la brume, rend ses couleurs à la vill
 
 ## Garde-fous et espace parent
 
-- Rappel de pause toutes les 30 min (20 s d'attente), limite de 60 min de jeu par jour.
-- Code parent par défaut : **1703** (modifiable). Il débloque +30 min et ouvre l'espace parent
+- Rappel de pause toutes les 30 min (20 s d'attente). Pas de limite quotidienne dans le jeu :
+  elle se règle avec le contrôle parental de la tablette (Family Link).
+- Code parent par défaut : **1703** (modifiable). Il ouvre l'espace parent
   (écran titre ou pause → « Espace parent »).
 - Espace parent : temps de jeu sur 7 jours, réussite par matière, notions sous 80 %, dernières erreurs,
-  réglages (limite, pause, nombre de bonnes réponses, qualité graphique), nom du chat, code, remise à zéro.
+  réglages (pause, nombre de bonnes réponses, qualité graphique), nom du chat, code, remise à zéro.
 - Après 3 codes faux, le clavier est bloqué 30 s.
 
 ## Commandes
@@ -62,7 +63,8 @@ src/game.ts           boucle de jeu, états, interface, lanternes, sauvegarde
 src/physics.ts        déplacement du chat (sauts, rebords agrippés, marches)
 src/camera.ts         caméra à la troisième personne avec anti-collision
 src/input.ts          clavier, souris, tactile (joystick + boutons)
-src/cat.ts            modèle 3D du chat, pelages et accessoires
+src/cat.ts            modèle 3D du chat (corps souple, pattes articulées), animation, accessoires
+src/catFur.ts         pelages peints par le code (rayures, ventre, yeux)
 src/world/level.ts    zone 1 : Place de la Fontaine, Cour des Horlogers, Tour de l'Horloge
 src/world/builder.ts  fusion du décor en blocs de 18 m (rapide sur tablette)
 src/world/material.ts matière du décor : pavés, tuiles, briques, bois, usure, pluie
