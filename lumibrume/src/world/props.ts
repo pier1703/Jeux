@@ -453,3 +453,107 @@ export class Dust {
     attr.needsUpdate = true;
   }
 }
+
+// ───────────── Feu d'artifice (fête de la dernière lanterne) ─────────────
+export class Fireworks {
+  readonly points: THREE.Points;
+  private n = 720;
+  private pos: Float32Array;
+  private vel: Float32Array;
+  private life: Float32Array;
+  private col: Float32Array;
+  private center = new THREE.Vector3();
+  private remaining = 0;
+  private nextBurst = 0;
+  private cursor = 0;
+
+  constructor() {
+    this.pos = new Float32Array(this.n * 3);
+    this.vel = new Float32Array(this.n * 3);
+    this.life = new Float32Array(this.n);
+    this.col = new Float32Array(this.n * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    const mat = new THREE.PointsMaterial({ map: glowTexture(), size: 0.55, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.points = new THREE.Points(geo, mat);
+    this.points.frustumCulled = false;
+    this.points.visible = false;
+  }
+
+  start(center: THREE.Vector3, seconds: number): void {
+    this.center.copy(center);
+    this.remaining = seconds;
+    this.nextBurst = 0;
+    this.points.visible = true;
+  }
+
+  private burst(): void {
+    const palette = ['#ffd166', '#ff6b8b', '#7de0d0', '#c6a8ff', '#9bf0a8', '#ffffff'];
+    const c = new THREE.Color(palette[Math.floor(Math.random() * palette.length)]);
+    const ox = this.center.x + (Math.random() - 0.5) * 24;
+    const oy = this.center.y + 14 + Math.random() * 8;
+    const oz = this.center.z + 14 + Math.random() * 18;
+    for (let k = 0; k < 80; k++) {
+      const i = this.cursor;
+      this.cursor = (this.cursor + 1) % this.n;
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+      const sp = 5 + Math.random() * 1.5;
+      this.pos.set([ox, oy, oz], i * 3);
+      this.vel.set([r * Math.cos(a) * sp, u * sp, r * Math.sin(a) * sp], i * 3);
+      this.col.set([c.r, c.g, c.b], i * 3);
+      this.life[i] = 1.6 + Math.random() * 0.6;
+    }
+  }
+
+  update(dt: number): void {
+    if (!this.points.visible) return;
+    if (this.remaining > 0) {
+      this.remaining -= dt;
+      this.nextBurst -= dt;
+      if (this.nextBurst <= 0) { this.burst(); this.nextBurst = 0.45 + Math.random() * 0.5; }
+    }
+    let alive = false;
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; continue; }
+      alive = true;
+      this.life[i] -= dt;
+      this.vel[i * 3 + 1] -= 3.5 * dt;
+      for (let j = 0; j < 3; j++) { this.vel[i * 3 + j] *= 1 - 1.2 * dt; this.pos[i * 3 + j] += this.vel[i * 3 + j] * dt; }
+      const fade = Math.min(1, this.life[i] / 0.8);
+      if (fade < 1) for (let j = 0; j < 3; j++) this.col[i * 3 + j] *= 1 - 2 * dt;
+    }
+    (this.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (this.points.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    if (!alive && this.remaining <= 0) this.points.visible = false;
+  }
+}
+
+// ───────────── Ailes du moulin (le rotor tourne autour de l'axe z) ─────────────
+export function makeWindmillSails(): { group: THREE.Group; rotor: THREE.Group } {
+  const group = new THREE.Group();
+  const rotor = new THREE.Group();
+  const wood = patchSaturation(new THREE.MeshLambertMaterial({ color: '#7a5a3c' }));
+  const cloth = patchSaturation(new THREE.MeshLambertMaterial({ color: '#efe6d2', side: THREE.DoubleSide }));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.4, 10), wood);
+  hub.rotation.x = Math.PI / 2;
+  rotor.add(hub);
+  for (let k = 0; k < 4; k++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (k / 4) * Math.PI * 2;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.2, 0.12), wood);
+    spar.position.y = 2.7;
+    arm.add(spar);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 4.0), cloth);
+    sail.position.set(0.6, 3.1, 0.02);
+    arm.add(sail);
+    for (let j = 0; j < 5; j++) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.05), wood);
+      rung.position.set(0.55, 1.3 + j * 0.9, -0.04);
+      arm.add(rung);
+    }
+    rotor.add(arm);
+  }
+  group.add(rotor);
+  return { group, rotor };
+}

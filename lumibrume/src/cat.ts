@@ -17,6 +17,8 @@ export const ACCESSORIES: Record<string, { label: string; slot: 'cou' | 'tete' |
   grelot: { label: 'Grelot doré', slot: 'collier', desc: 'Récompense de la Grande Lanterne de l\'Horloge.' },
   bonnet: { label: 'Bonnet de pêcheur', slot: 'tete', desc: 'Caché derrière les conteneurs des docks.' },
   medaille: { label: 'Médaille du Phare', slot: 'collier', desc: 'Récompense du Grand Phare rallumé.' },
+  paille: { label: 'Chapeau de paille', slot: 'tete', desc: 'Oublié au fond du verger, près du mur.' },
+  cape: { label: 'Cape étoilée', slot: 'cou', desc: 'Récompense de la Lanterne des Étoiles.' },
 };
 
 const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
@@ -513,9 +515,40 @@ export class CatModel {
     medal.add(disc, mark);
     medal.position.copy(neck);
 
-    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell, bonnet: beanie, medaille: medal };
-    this.body.add(scarf, bow, bell, medal);
-    this.head.add(cap, beanie);
+    // Chapeau de paille
+    const straw = new THREE.Group();
+    const strawMat = lambert('#e3c67a');
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.008, 20), strawMat);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.05, 16), strawMat);
+    crown.position.y = 0.028;
+    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.014, 16), lambert('#c8323a'));
+    ribbon.position.y = 0.01;
+    straw.add(brim, crown, ribbon);
+    straw.position.set(0, 0.1, -0.01);
+    straw.scale.setScalar(1.25);
+    straw.rotation.x = -0.15;
+    // Cape étoilée
+    const cape = new THREE.Group();
+    const capeMat = new THREE.MeshLambertMaterial({ color: '#2b3a7a', side: THREE.DoubleSide });
+    const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.17, 0.27, 18, 1, true, Math.PI * 0.4, Math.PI * 1.2), capeMat);
+    cloth.rotation.x = Math.PI / 2;
+    cloth.position.set(0, 0.3, 0.02);
+    cape.add(cloth);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 22), lambert('#2b3a7a'));
+    tie.rotation.x = tilt;
+    tie.position.copy(neck);
+    cape.add(tie);
+    const starMat = new THREE.MeshStandardMaterial({ color: '#f1c84b', metalness: 0.6, roughness: 0.35, emissive: '#4a3600' });
+    for (let i = 0; i < 6; i++) {
+      const th = Math.PI * (0.65 + (i % 3) * 0.35);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.014), starMat);
+      star.position.set(Math.sin(th) * 0.162, -0.07 + Math.floor(i / 3) * 0.12, Math.cos(th) * 0.162);
+      cloth.add(star);
+    }
+
+    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell, bonnet: beanie, medaille: medal, paille: straw, cape };
+    this.body.add(scarf, bow, bell, medal, cape);
+    this.head.add(cap, beanie, straw);
     for (const o of Object.values(this.acc)) o.visible = false;
   }
 

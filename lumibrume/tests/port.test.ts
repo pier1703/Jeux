@@ -83,8 +83,8 @@ describe('parcours du Port et des Quais', () => {
     expect(spiral.length).toBe(45);
     route([up([-36, 0, -63.5]), ...spiral, up([-33, 12.6, -66.9])], walk);
   });
-  it('huit lanternes : deux tours des matières', () => {
-    expect(defs.lanterns.map((l) => l.subject)).toEqual(['francais', 'maths', 'anglais', 'mixte', 'francais', 'maths', 'anglais', 'mixte']);
+  it('les lanternes du port reprennent le tour des matières', () => {
+    expect(defs.lanterns.slice(4, 8).map((l) => l.subject)).toEqual(['francais', 'maths', 'anglais', 'mixte']);
   });
   it('chaque lanterne ouvre la brume suivante', () => {
     const ids = defs.fogs.map((f) => f.id);

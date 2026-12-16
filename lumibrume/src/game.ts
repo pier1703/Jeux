@@ -11,12 +11,13 @@ import { ParentSpace } from './ui/parent';
 import { makeNoiseTexture, makeWorldMaterial } from './world/material';
 import { WorldBuilder, mulberry32 } from './world/builder';
 import { buildLevel, type LevelDefs } from './world/level';
-import { Collectible, Dust, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, patchSaturation, worldSat } from './world/props';
+import { Collectible, Dust, Fireworks, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, makeWindmillSails, patchSaturation, worldSat } from './world/props';
 
 type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'parent';
-const LANTERN_COUNT = 8;
+const LANTERN_COUNT = 12;
 const TOWN_LANTERNS = ['l1', 'l2', 'l3', 'l4'];
 const PORT_LANTERNS = ['l5', 'l6', 'l7', 'l8'];
+const HILL_LANTERNS = ['l9', 'l10', 'l11', 'l12'];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -37,6 +38,15 @@ const PORT_MOOD = [
   { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
 ];
 
+/** La colline : plus verte, la brume y est d'abord bleutée. */
+const HILL_MOOD = [
+  { sat: 0.45, near: 8, far: 70, fog: '#a7b3b9' },
+  { sat: 0.6, near: 12, far: 95, fog: '#b3b8ad' },
+  { sat: 0.74, near: 18, far: 125, fog: '#c5b6a2' },
+  { sat: 0.88, near: 28, far: 170, fog: '#d6b29a' },
+  { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
+];
+
 const OBJECTIVES = [
   'Rallume la Lanterne des Mots, sur le toit de la maison ouest.',
   'Trouve la Lanterne des Nombres dans la Cour des Horlogers.',
@@ -46,6 +56,10 @@ const OBJECTIVES = [
   'Grimpe sur les conteneurs des docks, à l\'est, et marche jusqu\'au bout de la grue.',
   'Dans la marina, saute de bateau en bateau jusqu\'en haut du mât de La Mouette.',
   'Monte l\'escalier en spirale du Grand Phare, au bout de la jetée.',
+  'Remonte en ville et passe la Porte des Jardins (au nord) : grimpe sur le toit de la serre.',
+  'Monte au verger : les meules de foin mènent à la galerie du moulin.',
+  'Sur la terrasse de l\'aqueduc, grimpe les vieilles pierres et suis le canal jusqu\'au château d\'eau.',
+  'Tout en haut de la colline, escalade l\'Observatoire jusqu\'à son dôme.',
   'Lumibrume brille de nouveau ! Cherche les croquettes et les secrets.',
 ];
 
@@ -95,6 +109,8 @@ export class Game {
   private saveTimer = 0;
   private lastGround: [number, number, number] = [0, 0, 6];
   private lastSplash = -99;
+  private fireworks = new Fireworks();
+  private rotors: THREE.Group[] = [];
   private mood = { sat: MOOD[0].sat, near: MOOD[0].near, far: MOOD[0].far, fog: new THREE.Color(MOOD[0].fog) };
   private nearLantern: Lantern | null = null;
   private dialogQueue: string[] = [];
@@ -158,6 +174,13 @@ export class Game {
     this.scene.fog = new THREE.Fog(this.mood.fog, this.mood.near, this.mood.far);
     this.beam = this.makeLighthouseBeam();
     this.scene.add(this.beam);
+    this.scene.add(this.fireworks.points);
+    for (const w of this.defs.windmills) {
+      const { group, rotor } = makeWindmillSails();
+      group.position.set(w.x, w.y, w.z);
+      this.scene.add(group);
+      this.rotors.push(rotor);
+    }
 
     // Objets
     for (const d of this.defs.lanterns) {
@@ -616,7 +639,8 @@ export class Game {
     const p = this.body.pos;
     const inPort = p.y < -4 || p.z < -29;
     const lit = (ids: string[]) => ids.filter((id) => this.save.lanterns.includes(id)).length;
-    return inPort ? PORT_MOOD[lit(PORT_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
+    if (inPort) return PORT_MOOD[lit(PORT_LANTERNS)];
+    return p.z > 18.3 ? HILL_MOOD[lit(HILL_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
   }
 
   private updateHUD(): void {
@@ -707,10 +731,30 @@ export class Game {
       this.say('Le phare t\'attend tout au bout. Ses énigmes mélangent tout ce que tu sais !');
     } else if (l.def.id === 'l8') {
       this.say(`Le Grand Phare brille de nouveau, ${n} ! Sa lumière balaie toute la mer.`);
-      this.say('Lumibrume est sauvée de la brume. Merci ! Voici la Médaille du Phare, rien que pour toi.');
+      this.say('Le port est sauvé. Merci ! Voici la Médaille du Phare, rien que pour toi.');
       this.gift('medaille');
+      this.say('Écoute… En ville, la brume vient de quitter la Porte des Jardins, au nord de la place. Une colline fleurie nous attend !');
+    } else if (l.def.id === 'l9') {
+      this.say('La serre s\'illumine ! Les fleurs relèvent la tête.');
+      this.say('La brume a quitté l\'escalier du verger. Là-haut, le vieux moulin a besoin de toi !');
+    } else if (l.def.id === 'l10') {
+      this.say('Bien compté ! Regarde, les ailes du moulin se remettent à tourner !');
+      this.say('L\'escalier de l\'aqueduc est libre, à l\'ouest du verger. Suis l\'eau jusqu\'au château d\'eau.');
+    } else if (l.def.id === 'l11') {
+      this.say('Well done ! L\'eau coule de nouveau dans l\'aqueduc.');
+      this.say('Dernier escalier, à l\'est : l\'Observatoire et la Lanterne des Étoiles, tout en haut de la colline !');
+    } else if (l.def.id === 'l12') {
+      this.say(`Toutes les lanternes de Lumibrume brillent, ${n} ! Regarde le ciel !`);
+      this.say('Tu as chassé la brume de la ville, du port et de la colline. Voici la Cape étoilée, digne d\'un vrai héros.');
+      this.gift('cape');
+      this.celebrate();
     }
     this.persist();
+  }
+
+  /** Feu d'artifice au-dessus de la colline. */
+  private celebrate(): void {
+    this.fireworks.start(new THREE.Vector3(0, 0, 20), 14);
   }
 
   private gift(id: string): void {
@@ -976,12 +1020,16 @@ export class Game {
       this.beamMat.opacity = 0.22 * THREE.MathUtils.clamp((d - 8) / 25, 0, 1);
     }
 
+    const windOn = this.save.lanterns.includes('l10');
+    for (const r of this.rotors) r.rotation.z -= dt * (windOn ? 0.9 : 0.08);
+    this.fireworks.update(dt);
+
     const p = this.body.pos;
     // L'ombre du soleil suit le chat (alignée sur les texels pour éviter le scintillement)
     if (this.shadowsOn) {
       const step = 32 / this.sunLight.shadow.mapSize.x;
       const cx = Math.round(p.x / step) * step, cz = Math.round(p.z / step) * step;
-      const cy = p.y < -4 ? -10 : 0;
+      const cy = p.y < -4 ? -10 : p.z < 30 ? 0 : p.z < 44 ? 3 : p.z < 58 ? 6 : 9;
       this.sunLight.target.position.set(cx, cy, cz);
       this.sunLight.position.set(cx - 22, cy + 26, cz + 14);
     }
