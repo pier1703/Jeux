@@ -115,7 +115,12 @@ body.touch #prompt { padding-left: 14px; }
 .map-zone.locked { filter: grayscale(.85) brightness(.8); cursor: default; }
 .map-zone.colline { background: linear-gradient(#6f9a4c, #86ad5e); }
 .map-zone.ville { background: linear-gradient(#c8714f, #d9895f); }
+.map-zone.canaux { background: linear-gradient(#3a9a8f, #2a7a72); }
 .map-zone.port { background: linear-gradient(#3f7fa8, #2c5f86); }
+.fin-card { border: 4px solid var(--gold); }
+.fin-stars { font-size: 40px; letter-spacing: 6px; }
+.fin-stats { list-style: none; padding: 0; margin: 10px 0 20px; display: grid; gap: 8px; text-align: left; }
+.fin-stats li { padding: 10px 14px; border-radius: 14px; background: var(--paper2); font-weight: 600; }
 .help table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; }
 .help td, .help th { padding: 7px 6px; border-bottom: 1px solid var(--paper2); }
 .help th { color: var(--muted); font-size: 13px; }

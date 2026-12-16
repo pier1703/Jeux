@@ -139,6 +139,8 @@ export class Game {
   private lastGround: [number, number, number] = [0, 0, 6];
   private lastSplash = -99;
   private fireworks = new Fireworks();
+  /** Compte à rebours avant l'écran de fin (après la dernière lanterne). */
+  private endTimer = 0;
   private rotors: THREE.Group[] = [];
   private mood = { sat: MOOD[0].sat, near: MOOD[0].near, far: MOOD[0].far, fog: new THREE.Color(MOOD[0].fog) };
   private nearLantern: Lantern | null = null;
@@ -538,6 +540,7 @@ export class Game {
       this.showScreen('carte');
     });
     $('btn-map-close').addEventListener('click', () => this.setState('pause'));
+    $('btn-fin').addEventListener('click', () => this.setState('play'));
 
     $('dialog').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -552,7 +555,7 @@ export class Game {
   }
 
   private showScreen(id: string | null): void {
-    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'carte', 'help', 'confirm', 'break']) $(s).hidden = s !== id;
+    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'carte', 'fin', 'help', 'confirm', 'break']) $(s).hidden = s !== id;
   }
 
   private openParent(from: State): void {
@@ -642,6 +645,29 @@ export class Game {
     const s = this.save;
     const min = Math.round((this.profile.playtime[todayKey()] ?? 0) / 60);
     $('pause-stats').textContent = `${s.catName} a trouvé ${s.croquettes.length} croquette${s.croquettes.length > 1 ? 's' : ''} sur ${this.croqs.length}, rallumé ${s.lanterns.length} lanterne${s.lanterns.length > 1 ? 's' : ''} sur ${LANTERN_COUNT}. Temps de jeu aujourd'hui : ${min} min.`;
+  }
+
+  private showEnding(): void {
+    const s = this.save;
+    this.setState('pause');
+    this.showScreen('fin');
+    $('fin-text').textContent = `Bravo ${s.catName} ! Les ${LANTERN_COUNT} lanternes brillent de nouveau : la ville, le port, la colline et les canaux sont libérés de la brume.`;
+    let ok = 0;
+    for (const subj of Object.values(this.profile.stats)) for (const n of Object.values(subj)) ok += n.ok;
+    const missing = this.croqs.length - s.croquettes.length;
+    const lines = [
+      `🐟 Croquettes : ${s.croquettes.length} sur ${this.croqs.length}`,
+      `🎀 Accessoires : ${s.accessories.length} sur ${Object.keys(ACCESSORIES).length}`,
+      `✅ Bonnes réponses : ${ok}`,
+      missing > 0 ? `🔎 Il reste ${missing} croquette${missing > 1 ? 's' : ''} cachée${missing > 1 ? 's' : ''} : la Carte (menu pause) t'emmène dans chaque quartier.` : '🏆 Toutes les croquettes sont trouvées : tu es un vrai explorateur !',
+    ];
+    const ul = $('fin-stats');
+    ul.innerHTML = '';
+    for (const t of lines) {
+      const li = document.createElement('li');
+      li.textContent = t;
+      ul.append(li);
+    }
   }
 
   private renderMap(): void {
@@ -849,6 +875,7 @@ export class Game {
       this.say(`Toutes les lanternes de Lumibrume brillent, ${n} ! La ville entière est sauvée !`);
       this.say('Tu as chassé la brume de la ville, du port, de la colline et des canaux. Voici des lunettes d\'aviateur, pour un chat qui voit de très haut !');
       this.gift('lunettes');
+      this.endTimer = 14;
       this.celebrate(new THREE.Vector3(-30, 0, -20));
       this.say('Il reste peut-être des croquettes et des secrets cachés… La carte du menu pause t\'emmène dans chaque quartier.');
     }
@@ -932,6 +959,13 @@ export class Game {
     if (ev.pause) {
       this.setState('pause');
       return;
+    }
+    if (this.endTimer > 0) {
+      this.endTimer -= dt;
+      if (this.endTimer <= 0) {
+        this.showEnding();
+        return;
+      }
     }
     // Déplacement relatif à la caméra
     const b = this.rig.basis();
