@@ -64,7 +64,9 @@ export class CameraRig {
 
     const cam = this.camera;
     cam.position.copy(this.target).addScaledVector(dir, this.curDist);
-    if (cam.position.y < 0.25) cam.position.y = 0.25;
+    // jamais sous les pattes du chat (le sol peut être à n'importe quelle altitude : ville, port…)
+    const floor = Math.min(cat.y, this.target.y - 0.45) + 0.25;
+    if (cam.position.y < floor) cam.position.y = floor;
     cam.lookAt(this.target);
   }
 }
