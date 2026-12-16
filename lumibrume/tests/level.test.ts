@@ -83,4 +83,14 @@ describe('parcours du Vieux Port', () => {
       expect(support, l.id).toBe(true);
     }
   });
+  it('chaque croquette et chaque accessoire est posé sur une surface, hors des murs', () => {
+    const solids = builder.boxes.filter((b) => b.solid !== false && !b.tag?.startsWith('fog'));
+    const spots = [...defs.croquettes, ...defs.accessories];
+    for (const c of spots) {
+      const inside = solids.find((b) => c.x > b.min[0] + 0.05 && c.x < b.max[0] - 0.05 && c.z > b.min[2] + 0.05 && c.z < b.max[2] - 0.05 && c.y > b.min[1] + 0.02 && c.y < b.max[1] - 0.02);
+      expect(inside, `${c.id} (${c.x}, ${c.y}, ${c.z}) dans ${JSON.stringify(inside)}`).toBeUndefined();
+      const support = solids.some((b) => b.max[1] > c.y - 0.37 && b.max[1] < c.y + 0.02 && c.x > b.min[0] - 0.1 && c.x < b.max[0] + 0.1 && c.z > b.min[2] - 0.1 && c.z < b.max[2] + 0.1);
+      expect(support, `${c.id} (${c.x}, ${c.y}, ${c.z}) flotte`).toBe(true);
+    }
+  });
 });

@@ -613,7 +613,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     signs.push({ text: 'Grand Phare', x: -37.1, y: Y + 1.95, z: -36.51, rotY: 0, w: 1.5, h: 0.44, color: '#ffb0a0', zone: 7 });
 
     // Trésor caché : derrière les conteneurs, au bout du quai est
-    at(35, 0, -36);
+    at(34, 2.6, -35.4);
     b.oy = 0;
 
     const lanterns: LanternDef[] = [
@@ -641,7 +641,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       hints,
       signs,
       croquettes: croq,
-      accessories: [{ id: 'bonnet', x: 34.8, y: Y + 0.25, z: -32.4 }],
+      accessories: [{ id: 'bonnet', x: 35.5, y: Y + 0.25, z: -32.4 }],
       puddles: [{ x: -4, z: -33, rx: 0.9, rz: 0.6, y: Y }, { x: 14.6, z: -34.5, rx: 1.1, rz: 0.7, y: Y }, { x: -34, z: -44, rx: 0.8, rz: 0.6, y: Y }],
       steps: steps.map(([x, y, z]): [number, number, number] => [x, y + Y, z]),
       spiral: spiral.map(([x, y, z]): [number, number, number] => [x, y + Y, z]),
@@ -743,7 +743,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     fogs.push({ id: 'fog9', x0: -1.6, x1: 1.6, z0: 29.3, z1: 29.9, y: 0 });
     fogs.push({ id: 'fog10', x0: -15.6, x1: -12.4, z0: 43.3, z1: 43.9, y: T1 });
     fogs.push({ id: 'fog11', x0: 12.4, x1: 15.6, z0: 57.3, z1: 57.9, y: T2 });
-    const at = (x: number, y: number, z: number) => croq.push([x, y, z]);
+    const at = (x: number, y: number, z: number) => croq.push([x, y + b.oy, z]); // y relatif à la terrasse
 
     // ── T0 : le Jardin des Serres ──
     const GL = '#a9d3dc';
@@ -919,7 +919,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     at(-20.4, 2.7, 47.4);
     at(-6, AT, 49.6);
     at(10, AT, 49.6);
-    at(WX1 + 0.3, CW - WB, (WZ0 + WZ1) / 2);
+    at(WX1 + 0.3, CW, (WZ0 + WZ1) / 2);
     at(-16.6, 0.75, 55);
     at(0, 0, 57);
     signs.push({ text: 'Aqueduc', x: -2, y: T2 + 3.7, z: AZ0 - 0.02, rotY: Math.PI, w: 1.4, h: 0.4, color: '#7de0d0', zone: 10 });
@@ -1073,7 +1073,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     lampPost(-23, 16, 12);
     stringLights([-34, 4.6, 1.9], [-22, 6.5, -4]);
     at(-26.3, 1.8, 1.5);
-    at(-30.5, 3.6, 1.5);
+    at(-29.6, 3.6, 1.5);
     at(-31, 0.76, -18);
     at(-23, 0, 10);
     at(-35, 0, 16.5);
