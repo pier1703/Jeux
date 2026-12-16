@@ -10,8 +10,22 @@ français, maths ou anglais) fait reculer la brume, rend ses couleurs à la vill
   du garde-corps, ouverte par la Grande Lanterne). 4 lanternes : la Halle aux Poissons (français),
   la Grue des docks (maths, au bout de sa flèche), La Mouette dans la marina (anglais, en haut du mât)
   et le Grand Phare (tout mélangé, escalier en spirale). Tomber à l'eau ramène simplement au dernier sol sûr.
-- Récompenses : croquettes (46), accessoires cachés (écharpe, casquette, nœud, bonnet de pêcheur),
-  le Grelot doré (Grande Lanterne) et la Médaille du Phare (fin du jeu).
+- **Zone 3, la Colline aux Jardins** — derrière la Porte des Jardins (nord de la place, ouverte par le
+  Grand Phare), trois terrasses reliées par des escaliers. 4 lanternes : la Serre (français), le Moulin
+  (maths, ses ailes se remettent à tourner), le Château d'eau au bout de l'aqueduc (anglais) et
+  l'Observatoire (tout mélangé, sur le dôme). Feu d'artifice à la fin.
+- **Zone 4, le Quartier des Canaux** — derrière la Porte du Canal (ouest de la place, ouverte par
+  l'Observatoire). 4 lanternes : le Marché couvert (français), l'Écluse (maths), la Bibliothèque au bout
+  d'une course sur les toits (anglais) et la Montgolfière en haut de la Tour d'amarrage (tout mélangé).
+- Récompenses : croquettes (83), accessoires cachés (écharpe, casquette, nœud, bonnet de pêcheur,
+  chapeau de paille, foulard jaune) et 4 récompenses de quartier : Grelot doré, Médaille du Phare,
+  Cape étoilée et Lunettes d'aviateur.
+- **Carte** (menu pause) : voyage rapide vers chaque quartier débloqué, avec les lanternes et
+  croquettes trouvées par quartier.
+- **Sons** fabriqués par le jeu lui-même (aucun fichier, aucun réseau) : sauts, croquettes, lanternes,
+  bonnes et mauvaises réponses, vent et petite boîte à musique. Coupables dans le menu pause.
+- Exercices : environ 130 questions de français et d'anglais, plus des générateurs de maths
+  (calcul, fractions, décimaux, mesures, durées, géométrie, proportionnalité, problèmes).
 - 100 % hors ligne : aucune publicité, aucun appel réseau, sauvegarde locale (`localStorage`).
 - Tablette Android en paysage (référence 1280 × 800) et ordinateur (clavier/souris).
 
@@ -42,7 +56,7 @@ cd lumibrume
 npm install
 npm run dev      # serveur local avec rechargement (http://localhost:5173)
 npm run check    # vérification TypeScript
-npm test         # tests : questions, physique, parcours des deux zones, sauvegarde
+npm test         # tests : questions, physique, parcours des quatre zones, objets bien placés, sauvegarde
 npm run build    # vérifie + teste + construit dist/index.html (un seul fichier autonome)
 ```
 
@@ -71,10 +85,11 @@ src/camera.ts         caméra à la troisième personne avec anti-collision
 src/input.ts          clavier, souris, tactile (joystick + boutons)
 src/cat.ts            modèle 3D du chat (corps souple, pattes articulées), animation, accessoires
 src/catFur.ts         pelages peints par le code (rayures, ventre, yeux)
-src/world/level.ts    zone 1 (ville haute) et zone 2 (port : halle, docks, marina, phare)
+src/world/level.ts    les 4 quartiers : ville, port, colline, canaux
 src/world/builder.ts  fusion du décor en blocs de 18 m (rapide sur tablette)
 src/world/material.ts matière du décor : pavés, tuiles, briques, bois, usure, pluie
-src/world/props.ts    lanternes, croquettes, brume, enseignes, flaques, poussière, Lumo
+src/world/props.ts    lanternes, croquettes, brume, enseignes, flaques, poussière, Lumo, feu d'artifice, moulin
+src/audio.ts          sons synthétisés (Web Audio, sans fichier)
 src/edu/questions.ts  banque d'exercices CM2
 src/edu/exercise.ts   fenêtre d'exercice
 src/save.ts           sauvegarde locale (aventure + profil parent), statistiques, temps de jeu
