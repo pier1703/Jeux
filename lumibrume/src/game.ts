@@ -1,5 +1,6 @@
 // Assemble le monde, le chat, la caméra, l'interface et la sauvegarde.
 import * as THREE from 'three';
+import { sfx } from './audio';
 import { CameraRig } from './camera';
 import { ACCESSORIES, CatModel, COATS } from './cat';
 import { ExercisePanel } from './edu/exercise';
@@ -144,7 +145,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     // Sauvegarde
     if (params.reset) clearSave();
@@ -257,7 +258,15 @@ export class Game {
     this.applySave(false);
     this.bindUI();
     addEventListener('resize', () => this.resize());
+    const unlock = () => sfx.unlock();
+    addEventListener('pointerdown', unlock, true);
+    addEventListener('keydown', unlock, true);
+    addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('button')) sfx.click();
+    }, true);
+    sfx.setMuted(!!this.profile.muted);
     document.addEventListener('visibilitychange', () => {
+      sfx.pause(document.hidden);
       if (document.hidden) {
         this.persist();
         this.hiddenAt = Date.now();
@@ -391,7 +400,7 @@ export class Game {
   private resetAdventure(all: boolean): void {
     if (all) {
       const keep = this.profile;
-      this.profile = { ...newProfile(), code: keep.code, breakMin: keep.breakMin, required: keep.required, quality: keep.quality, playtime: keep.playtime };
+      this.profile = { ...newProfile(), code: keep.code, breakMin: keep.breakMin, required: keep.required, quality: keep.quality, playtime: keep.playtime, muted: keep.muted };
       this.persistProfile();
     }
     clearSave();
@@ -500,6 +509,14 @@ export class Game {
       this.showScreen('wardrobe');
     });
     $('btn-wardrobe-close').addEventListener('click', () => this.setState('pause'));
+    const soundLabel = () => ($('btn-sound').textContent = `Son : ${sfx.isMuted() ? 'coupé' : 'activé'}`);
+    soundLabel();
+    $('btn-sound').addEventListener('click', () => {
+      sfx.setMuted(!sfx.isMuted());
+      this.profile.muted = sfx.isMuted();
+      this.persistProfile();
+      soundLabel();
+    });
     $('btn-map').addEventListener('click', () => {
       this.renderMap();
       this.showScreen('carte');
@@ -752,6 +769,7 @@ export class Game {
     if (this.save.lanterns.includes(l.def.id)) return;
     this.save.lanterns.push(l.def.id);
     l.setLit(true, true);
+    sfx.lantern();
     this.openFog(l.def.opens, true);
     this.refreshLamps(true);
     this.updateHUD();
@@ -888,12 +906,16 @@ export class Game {
     const wx = b.rx * mv.x + b.fx * mv.y;
     const wz = b.rz * mv.x + b.fz * mv.y;
     if (ev.jump) this.body.requestJump();
+    const wasGround = this.body.onGround, vyBefore = this.body.vel.y;
     this.body.update(dt, wx, wz);
+    if (wasGround && !this.body.onGround && this.body.vel.y > 3) sfx.jump();
+    if (!wasGround && this.body.onGround && vyBefore < -3) sfx.land(-vyBefore);
     const p = this.body.pos;
     if (p.y < -11.1) {
       // tombé à l'eau : retour au dernier sol sûr
       [p.x, p.y, p.z] = this.lastGround;
       this.body.vel = { x: 0, y: 0, z: 0 };
+      sfx.splash();
       if (this.time - this.lastSplash > 20) this.say('Plouf ! Les chats n\'aiment pas l\'eau… Lumo te ramène sur la terre ferme.');
       this.lastSplash = this.time;
     }
@@ -942,6 +964,7 @@ export class Game {
       const s = c.spot;
       if (Math.hypot(s.x - p.x, s.z - p.z) < 0.6 && Math.abs(s.y + 0.1 - cy) < 0.6) {
         c.take();
+        sfx.croquette();
         this.save.croquettes.push(s.id);
         this.updateHUD();
         this.bump('c-croq');
@@ -954,6 +977,7 @@ export class Game {
       const s = c.spot;
       if (Math.hypot(s.x - p.x, s.z - p.z) < 0.7 && Math.abs(s.y + 0.1 - cy) < 0.7) {
         c.take();
+        sfx.accessory();
         this.save.accessories.push(s.id);
         this.toggleEquip(s.id, true);
         this.toast(`Trouvé : ${ACCESSORIES[s.id].label} !`, 'À changer dans la Garde-robe (menu pause).');
@@ -1075,6 +1099,7 @@ export class Game {
     const windOn = this.save.lanterns.includes('l10');
     for (const r of this.rotors) r.rotation.z -= dt * (windOn ? 0.9 : 0.08);
     this.fireworks.update(dt);
+    sfx.update(dt, this.mood.sat);
 
     const p = this.body.pos;
     // L'ombre du soleil suit le chat (alignée sur les texels pour éviter le scintillement)

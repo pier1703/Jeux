@@ -46,6 +46,8 @@ export interface Profile {
   playtime: Record<string, number>;
   stats: Record<Subject, Record<string, NotionStat>>;
   errors: ErrorEntry[];
+  /** Son coupé sur cet appareil. */
+  muted?: boolean;
 }
 
 export const SAVE_KEY = 'lumibrume.save.v1';

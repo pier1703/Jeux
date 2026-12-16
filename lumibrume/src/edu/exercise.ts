@@ -1,4 +1,5 @@
 // Fenêtre d'exercice (HTML par-dessus la 3D). Il faut 3 bonnes réponses pour rallumer une lanterne.
+import { sfx } from '../audio';
 import { recordAnswer, SUBJECTS, type LanternSubject, type Profile } from '../save';
 import { numberMatches, pickQuestion, type Question } from './questions';
 
@@ -154,6 +155,8 @@ export class ExercisePanel {
     if (disp) disp.classList.add(ok ? 'right' : 'wrong');
 
     if (ok) this.correct++;
+    if (ok) sfx.right();
+    else sfx.wrong();
     this.renderDots();
     const done = this.correct >= this.required;
     this.feedback.hidden = false;
