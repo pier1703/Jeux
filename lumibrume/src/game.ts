@@ -19,6 +19,18 @@ const TOWN_LANTERNS = ['l1', 'l2', 'l3', 'l4'];
 const PORT_LANTERNS = ['l5', 'l6', 'l7', 'l8'];
 const HILL_LANTERNS = ['l9', 'l10', 'l11', 'l12'];
 
+/** Les quartiers de la carte (voyage rapide). */
+const DISTRICTS = [
+  { id: 'colline', icon: '🌻', name: 'La Colline aux Jardins', lanterns: HILL_LANTERNS, need: 'l8', needText: 'Rallume le Grand Phare pour ouvrir la Porte des Jardins.', spawn: [0, 0, 20] as [number, number, number], yaw: Math.PI },
+  { id: 'ville', icon: '🏘️', name: 'La Ville', lanterns: TOWN_LANTERNS, need: null, needText: '', spawn: [0, 0, 6] as [number, number, number], yaw: 0 },
+  { id: 'port', icon: '⚓', name: 'Le Port et les Quais', lanterns: PORT_LANTERNS, need: 'l4', needText: 'Rallume la Tour de l\'Horloge pour ouvrir l\'escalier du port.', spawn: [6.6, -10, -31] as [number, number, number], yaw: 0 },
+];
+/** Quartier d'un point du monde. */
+export function districtAt(_x: number, y: number, z: number): string {
+  if (y < -4 || z < -29) return 'port';
+  return z > 18.3 ? 'colline' : 'ville';
+}
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Ambiance selon le nombre de lanternes rallumées : la brume recule, les couleurs reviennent. */
@@ -488,6 +500,11 @@ export class Game {
       this.showScreen('wardrobe');
     });
     $('btn-wardrobe-close').addEventListener('click', () => this.setState('pause'));
+    $('btn-map').addEventListener('click', () => {
+      this.renderMap();
+      this.showScreen('carte');
+    });
+    $('btn-map-close').addEventListener('click', () => this.setState('pause'));
 
     $('dialog').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -502,7 +519,7 @@ export class Game {
   }
 
   private showScreen(id: string | null): void {
-    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'help', 'confirm', 'break']) $(s).hidden = s !== id;
+    for (const s of ['title', 'naming', 'pause', 'wardrobe', 'carte', 'help', 'confirm', 'break']) $(s).hidden = s !== id;
   }
 
   private openParent(from: State): void {
@@ -594,6 +611,41 @@ export class Game {
     $('pause-stats').textContent = `${s.catName} a trouvé ${s.croquettes.length} croquette${s.croquettes.length > 1 ? 's' : ''} sur ${this.croqs.length}, rallumé ${s.lanterns.length} lanterne${s.lanterns.length > 1 ? 's' : ''} sur ${LANTERN_COUNT}. Temps de jeu aujourd'hui : ${min} min.`;
   }
 
+  private renderMap(): void {
+    const s = this.save;
+    const list = $('map-list');
+    list.innerHTML = '';
+    const p = this.body.pos;
+    const here = districtAt(p.x, p.y, p.z);
+    for (const d of DISTRICTS) {
+      const open = !d.need || s.lanterns.includes(d.need);
+      const lit = d.lanterns.filter((id) => s.lanterns.includes(id)).length;
+      const croqs = this.croqs.filter((c) => districtAt(c.spot.x, c.spot.y, c.spot.z) === d.id);
+      const found = croqs.filter((c) => s.croquettes.includes(c.spot.id)).length;
+      const btn = document.createElement('button');
+      btn.className = `map-zone ${d.id}` + (open ? '' : ' locked') + (d.id === here ? ' here' : '');
+      btn.innerHTML = '<i></i><div><b></b><span></span></div><em></em>';
+      btn.querySelector('i')!.textContent = open ? d.icon : '🔒';
+      btn.querySelector('b')!.textContent = open ? d.name : '???';
+      btn.querySelector('span')!.textContent = open ? `Lanternes ${lit}/4 · Croquettes ${found}/${croqs.length}` : d.needText;
+      btn.querySelector('em')!.textContent = !open ? 'Fermé' : d.id === here ? 'Tu es ici' : 'Y aller';
+      if (open) btn.addEventListener('click', () => this.travel(d.spawn, d.yaw));
+      list.append(btn);
+    }
+  }
+
+  /** Voyage rapide : le chat apparaît à l'entrée du quartier. */
+  private travel(sp: [number, number, number], yaw: number): void {
+    this.body.pos = { x: sp[0], y: sp[1] + 0.05, z: sp[2] };
+    this.body.vel = { x: 0, y: 0, z: 0 };
+    this.lastGround = [sp[0], sp[1], sp[2]];
+    this.rig.yaw = yaw;
+    this.heading = yaw + Math.PI;
+    this.rig.snap(sp[0], sp[1], sp[2]);
+    this.persist();
+    this.setState('play');
+  }
+
   private renderWardrobe(): void {
     const s = this.save;
     const list = $('wardrobe-list');
@@ -637,10 +689,10 @@ export class Game {
   /** Ambiance du quartier où se trouve le chat (la ville en haut, le port en bas de la falaise). */
   private targetMood() {
     const p = this.body.pos;
-    const inPort = p.y < -4 || p.z < -29;
     const lit = (ids: string[]) => ids.filter((id) => this.save.lanterns.includes(id)).length;
-    if (inPort) return PORT_MOOD[lit(PORT_LANTERNS)];
-    return p.z > 18.3 ? HILL_MOOD[lit(HILL_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
+    const d = districtAt(p.x, p.y, p.z);
+    if (d === 'port') return PORT_MOOD[lit(PORT_LANTERNS)];
+    return d === 'colline' ? HILL_MOOD[lit(HILL_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
   }
 
   private updateHUD(): void {

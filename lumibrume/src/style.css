@@ -105,6 +105,17 @@ body.touch #prompt { padding-left: 14px; }
 .ward-item button { margin-left: auto; min-height: 44px; padding: 6px 16px; background: #fff; }
 .ward-item button.on { background: var(--teal); color: #fff; }
 .ward-item.locked { opacity: .55; }
+#map-list { display: grid; gap: 0; margin: 6px 0 18px; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+.map-zone { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 12px 18px; border: 0; border-radius: 0 !important; text-align: left; color: #fff; font: inherit; cursor: pointer; position: relative; }
+.map-zone i { font-style: normal; font-size: 34px; width: 44px; text-align: center; filter: drop-shadow(0 2px 0 rgba(0,0,0,.2)); }
+.map-zone b { display: block; font-size: 19px; }
+.map-zone span { font-size: 14px; opacity: .92; }
+.map-zone em { margin-left: auto; font-style: normal; font-weight: 700; background: rgba(255,255,255,.25); border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
+.map-zone.here em { background: #fff; color: #333; }
+.map-zone.locked { filter: grayscale(.85) brightness(.8); cursor: default; }
+.map-zone.colline { background: linear-gradient(#6f9a4c, #86ad5e); }
+.map-zone.ville { background: linear-gradient(#c8714f, #d9895f); }
+.map-zone.port { background: linear-gradient(#3f7fa8, #2c5f86); }
 .help table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; }
 .help td, .help th { padding: 7px 6px; border-bottom: 1px solid var(--paper2); }
 .help th { color: var(--muted); font-size: 13px; }
