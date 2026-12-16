@@ -1147,8 +1147,14 @@ export class Game {
     for (const sg of this.signs) sg.update(dt, this.time);
     if (this.dust.points.visible) this.dust.update(this.time, new THREE.Vector3(p.x, p.y, p.z));
     for (const l of this.lanterns) l.update(dt, l === this.nearLantern);
-    for (const c of this.croqs) if (c.group.visible) c.update(dt);
-    for (const c of this.accs) if (c.group.visible) c.update(dt);
+    // les objets lointains ne sont pas dessinés (moins d'appels de dessin sur tablette)
+    for (const c of [...this.croqs, ...this.accs]) {
+      if (!c.taken) {
+        const dx = c.spot.x - p.x, dy = c.spot.y - p.y, dz = c.spot.z - p.z;
+        c.group.visible = dx * dx + dy * dy + dz * dz < 45 * 45;
+      }
+      if (c.group.visible) c.update(dt);
+    }
     for (const w of Object.values(this.fogWalls)) w.update(dt, this.time);
     this.lumo.update(dt, new THREE.Vector3(p.x, p.y, p.z), this.heading, this.camera.position);
 
