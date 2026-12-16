@@ -5,7 +5,7 @@ import { ACCESSORIES, CatModel, COATS } from './cat';
 import { ExercisePanel } from './edu/exercise';
 import { Input } from './input';
 import { params } from './params';
-import { CatBody, type Box } from './physics';
+import { CatBody, PHYS, type Box } from './physics';
 import { addPlaytime, clearSave, loadProfile, loadSave, newProfile, newSave, todayKey, writeProfile, writeSave, type LanternSubject, type Profile, type SaveData, type Subject } from './save';
 import { ParentSpace } from './ui/parent';
 import { makeNoiseTexture, makeWorldMaterial } from './world/material';
@@ -764,9 +764,9 @@ export class Game {
       const target = Math.atan2(wx, wz);
       let d = target - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.heading += d * Math.min(1, dt * 12);
+      this.heading += d * Math.min(1, dt * 8);
     }
-    const speed = Math.hypot(this.body.vel.x, this.body.vel.z) / 5.2;
+    const speed = Math.hypot(this.body.vel.x, this.body.vel.z) / PHYS.runSpeed;
     this.cat.root.position.set(p.x, p.y, p.z);
     this.cat.root.rotation.y = this.heading;
     this.cat.animate(dt, speed, this.body.onGround, this.body.vel.y, this.body.landImpact);
@@ -852,9 +852,12 @@ export class Game {
     const prompt = $('prompt');
     const actBtn = $('btn-act');
     if (best) {
-      const v = new THREE.Vector3(best.def.x, best.def.y + 2.5, best.def.z).project(this.camera);
-      prompt.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
-      prompt.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+      // au-dessus de la lanterne, mais toujours dans l'écran (caméra proche ou en contre-plongée)
+      const v = new THREE.Vector3(best.def.x, best.def.y + 1.3, best.def.z).project(this.camera);
+      const px = THREE.MathUtils.clamp((v.x * 0.5 + 0.5) * innerWidth, 120, innerWidth - 120);
+      const py = THREE.MathUtils.clamp((-v.y * 0.5 + 0.5) * innerHeight, 150, innerHeight - 140);
+      prompt.style.left = `${px}px`;
+      prompt.style.top = `${py}px`;
       prompt.querySelector('.label')!.textContent = 'Rallumer la lanterne';
       prompt.hidden = v.z > 1;
       actBtn.hidden = false;

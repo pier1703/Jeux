@@ -74,7 +74,7 @@ function paint(w: number, h: number, fn: (u: number, v: number) => RGB): THREE.C
 
 /** Poils : petites mèches allongées dans le sens de v, valeur autour de 1. */
 const strands = (u: number, v: number, du: number, dv: number, seed: number) =>
-  0.86 + 0.18 * vnoise(u * du, v * dv, seed, du) + 0.08 * vnoise(u * du * 2.3, v * dv * 2.1, seed + 7, Math.round(du * 2.3));
+  0.93 + 0.08 * vnoise(u * du, v * dv, seed, du) + 0.04 * vnoise(u * du * 2.3, v * dv * 2.1, seed + 7, Math.round(du * 2.3));
 
 /** Corps : u fait le tour (0 = ventre, 0,5 = dos), v va de la croupe (0) au cou (1). */
 export function bodyTexture(c: CoatColors): THREE.CanvasTexture {
@@ -168,7 +168,9 @@ export function headTexture(c: CoatColors): THREE.CanvasTexture {
     const muzzle = g(x, y, z, 0, -0.42, 0.9, 0.42);
     const chin = sstep(-0.45, -0.8, y);
     const eyes = g(ax, y, z, 0.45, 0.22, 0.86, 0.2) * 0.45;
-    col = mix(col, light, Math.min(1, muzzle * 1.2 + chin + eyes));
+    col = mix(col, light, Math.min(1, muzzle * 1.3 + chin + eyes));
+    // joues légèrement rosées
+    col = mix(col, [240, 160, 160], g(ax, y, z, 0.62, -0.28, 0.72, 0.16) * 0.28);
     const s = strands(u, v, 200, 40, 17);
     return [col[0] * s, col[1] * s, col[2] * s];
   });
@@ -203,7 +205,7 @@ export function irisTexture(eye: string): THREE.CanvasTexture {
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#050505';
   ctx.beginPath();
-  ctx.ellipse(64, 64, 11, 48, 0, 0, Math.PI * 2);
+  ctx.ellipse(64, 64, 30, 33, 0, 0, Math.PI * 2);
   ctx.fill();
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;

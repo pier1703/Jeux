@@ -12,11 +12,11 @@ export interface Box {
 export const PHYS = {
   radius: 0.26,
   height: 0.55,
-  runSpeed: 5.2,
-  groundAccel: 34,
-  airAccel: 14,
-  gravity: 24,
-  jumpSpeed: 8.8,
+  runSpeed: 3.4,
+  groundAccel: 22,
+  airAccel: 10,
+  gravity: 22,
+  jumpSpeed: 7.6,
   stepHeight: 0.32,
   /** Hauteur maximale d'un rebord que le chat agrippe et escalade en l'air. */
   mantleHeight: 0.7,

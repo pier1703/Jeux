@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { bodyTexture, furBump, headTexture, irisTexture, legTexture, tailTexture, type CoatColors } from './catFur';
 
 export const COATS: Record<string, CoatColors & { label: string }> = {
-  roux: { label: 'Roux tigré', body: '#d39556', dark: '#9c5a2c', light: '#f4e2c6', eye: '#b4d05a', stripes: 0.7, nose: '#c9767c' },
-  gris: { label: 'Gris tigré', body: '#8f9198', dark: '#4a4c53', light: '#e2e3e6', eye: '#e3b544', stripes: 0.7, nose: '#b57a80' },
-  noir: { label: 'Noir', body: '#2a282e', dark: '#1c1b20', light: '#3b3940', eye: '#f2c330', stripes: 0, nose: '#2a2427' },
-  creme: { label: 'Crème', body: '#e6cfa6', dark: '#c49a68', light: '#fbf2e2', eye: '#5bb4e0', stripes: 0.35, nose: '#e0959a' },
+  roux: { label: 'Roux tigré', body: '#e3a66a', dark: '#c07a45', light: '#fdf0de', eye: '#8fc96a', stripes: 0.5, nose: '#c9767c' },
+  gris: { label: 'Gris tigré', body: '#a7aab2', dark: '#73767f', light: '#f3f3f5', eye: '#e8bc4e', stripes: 0.5, nose: '#b57a80' },
+  noir: { label: 'Noir', body: '#38353d', dark: '#2a282e', light: '#55515c', eye: '#f2c330', stripes: 0, nose: '#2a2427' },
+  creme: { label: 'Crème', body: '#e6cfa6', dark: '#c49a68', light: '#fbf2e2', eye: '#5bb4e0', stripes: 0.3, nose: '#e8a0a5' },
 };
 
 export const ACCESSORIES: Record<string, { label: string; slot: 'cou' | 'tete' | 'collier'; desc: string }> = {
@@ -22,8 +22,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = THREE.MathUtils.clamp;
 const smooth = (cur: number, target: number, rate: number, dt: number) => lerp(cur, target, 1 - Math.exp(-rate * dt));
 /** Part du cycle où la patte touche le sol, et longueur de l'enjambée (selon la vitesse 0-1). */
-const duty = (sp: number) => lerp(0.62, 0.36, sp);
-const stride = (sp: number) => lerp(0.1, 0.3, sp);
+const duty = (sp: number) => lerp(0.6, 0.32, sp);
+/** Vitesse de course du chat (m/s), comme PHYS.runSpeed. */
+export const CAT_RUN = 3.4;
+const stride = (sp: number) => lerp(0.09, 0.26, sp);
 
 // ---------------------------------------------------------------------------------------------
 // Tube à section elliptique, recalculé à chaque image (corps, queue).
@@ -181,7 +183,7 @@ interface Leg {
 
 // Contrôle de la colonne : z, y, demi-largeur, demi-hauteur.
 const SPINE: [number, number, number, number][] = ([
-  [-0.268, 0.35, 0.066, 0.07],
+  [-0.29, 0.352, 0.074, 0.08],
   [-0.245, 0.352, 0.094, 0.1],
   [-0.175, 0.35, 0.11, 0.116],
   [-0.08, 0.352, 0.088, 0.09],
@@ -189,9 +191,13 @@ const SPINE: [number, number, number, number][] = ([
   [0.135, 0.368, 0.094, 0.118],
   [0.205, 0.41, 0.082, 0.094],
   [0.25, 0.455, 0.068, 0.072],
-] as [number, number, number, number][]).map(([z, y, rx, ry]) => [z * 0.92, y - 0.03, rx, ry]);
-const HIP = new THREE.Vector3(0, 0.305, -0.157);
-const SHOULDER_Z = 0.12;
+] as [number, number, number, number][]).map(([z, y, rx, ry]) => [z * 0.8, y - 0.06, rx * 1.1, ry * 1.04]);
+const HIP = new THREE.Vector3(0, 0.275, -0.13);
+const SHOULDER_Z = 0.1;
+const HEAD_Y = 0.43;
+const HEAD_Z = 0.24;
+/** Hauteur des yeux (1 = bien ronds). */
+const EYE_H = 0.95;
 
 export class CatModel {
   readonly root = new THREE.Group();
@@ -210,6 +216,7 @@ export class CatModel {
     tail: THREE.MeshPhysicalMaterial;
     leg: THREE.MeshPhysicalMaterial;
     ear: THREE.MeshPhysicalMaterial;
+    paw: THREE.MeshPhysicalMaterial;
     iris: THREE.MeshStandardMaterial;
     nose: THREE.MeshStandardMaterial;
   };
@@ -246,10 +253,10 @@ export class CatModel {
       return new THREE.MeshPhysicalMaterial({
         map,
         bumpMap: b,
-        bumpScale: 0.45,
-        roughness: 0.88,
+        bumpScale: 0.18,
+        roughness: 0.92,
         metalness: 0,
-        sheen: 0.9,
+        sheen: 1,
         sheenRoughness: 0.55,
         sheenColor: new THREE.Color(c.light),
         side,
@@ -263,7 +270,8 @@ export class CatModel {
       tail: fur(tailTexture(c), [3, 4]),
       leg: fur(legTex, [2, 2]),
       ear: fur(legTex, [1, 1], THREE.DoubleSide),
-      iris: new THREE.MeshStandardMaterial({ map: iris, emissiveMap: iris, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.12 }),
+      paw: new THREE.MeshPhysicalMaterial({ color: c.light, roughness: 0.95, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ffffff') }),
+      iris: new THREE.MeshStandardMaterial({ map: iris, emissiveMap: iris, emissive: '#ffffff', emissiveIntensity: 0.22, roughness: 0.1 }),
       nose: new THREE.MeshStandardMaterial({ color: c.nose, roughness: 0.45 }),
     };
 
@@ -280,9 +288,9 @@ export class CatModel {
   }
 
   private buildHead(): void {
-    this.head.position.set(0, 0.47, 0.285);
+    this.head.position.set(0, HEAD_Y, HEAD_Z);
     this.body.add(this.head);
-    // crâne : sphère sculptée (joues, museau, coussinets des moustaches, menton)
+    // tête ronde « peluche » : grosses joues, petit museau
     const geo = new THREE.SphereGeometry(1, 40, 28);
     const p = geo.attributes.position as THREE.BufferAttribute;
     const d = new THREE.Vector3();
@@ -292,100 +300,95 @@ export class CatModel {
     };
     for (let i = 0; i < p.count; i++) {
       d.set(p.getX(i), p.getY(i), p.getZ(i)).normalize();
-      let x = d.x * 0.09;
-      let y = d.y * 0.078;
-      let z = d.z * 0.083;
-      const cheek = g(0.78, -0.3, 0.55, 0.22);
-      x += d.x * 0.016 * cheek;
-      const muzzle = g(0, -0.38, 0.93, 0.13);
-      z += 0.024 * muzzle;
-      y -= 0.004 * muzzle;
-      const pad = g(0.24, -0.36, 0.9, 0.05);
-      x += d.x * 0.012 * pad;
-      z += 0.006 * pad;
-      y += d.y * 0.01 * pad;
-      const chin = g(0, -0.82, 0.57, 0.1);
-      y -= 0.006 * chin;
-      z += 0.004 * chin;
-      z += 0.008 * g(0, 0.08, 1, 0.05); // arête du nez
-      const sock = g(0.45, 0.16, 0.87, 0.035);
-      x -= d.x * 0.01 * sock;
-      y -= d.y * 0.01 * sock;
-      z -= d.z * 0.01 * sock;
-      if (d.y > 0.55) y -= (d.y - 0.55) * 0.012; // crâne un peu aplati
+      let x = d.x * 0.118;
+      let y = d.y * 0.1;
+      let z = d.z * 0.104;
+      const cheek = g(0.8, -0.35, 0.45, 0.25);
+      x += d.x * 0.02 * cheek;
+      y -= 0.006 * cheek;
+      const muzzle = g(0, -0.42, 0.9, 0.1);
+      z += 0.013 * muzzle;
+      const pad = g(0.22, -0.42, 0.88, 0.04);
+      x += d.x * 0.008 * pad;
+      z += 0.005 * pad;
+      if (d.y > 0.6) y -= (d.y - 0.6) * 0.01;
       p.setXYZ(i, x, y, z);
     }
     geo.computeVertexNormals();
     this.head.add(new THREE.Mesh(geo, this.mats.head));
 
-    // nez et bouche
+    // petit nez et bouche en « w »
     const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), this.mats.nose);
-    nose.position.set(0, -0.01, 0.1);
-    nose.scale.set(0.0085, 0.0055, 0.0055);
+    nose.position.set(0, -0.02, 0.112);
+    nose.scale.set(0.011, 0.007, 0.006);
     this.head.add(nose);
-    const mouthMat = new THREE.MeshBasicMaterial({ color: '#2a1a1a' });
+    const mouthMat = new THREE.MeshBasicMaterial({ color: '#5a3a3a' });
     for (const sx of [-1, 1]) {
-      const lip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0016, 0.014, 2, 4), mouthMat);
-      lip.position.set(sx * 0.007, -0.034, 0.1);
-      lip.rotation.z = sx * 1.1;
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0065, 0.0012, 4, 10, Math.PI), mouthMat);
+      lip.position.set(sx * 0.0065, -0.032, 0.108);
+      lip.rotation.set(-0.3, 0, Math.PI);
       this.head.add(lip);
     }
 
-    // yeux : globe sombre, iris texturé (pupille fendue), reflet
-    const ballGeo = new THREE.SphereGeometry(0.0185, 16, 12);
-    const ballMat = new THREE.MeshStandardMaterial({ color: '#0c0b0a', roughness: 0.1 });
-    const irisGeo = new THREE.CircleGeometry(0.0165, 24);
+    // grands yeux ronds et brillants (pupille ronde)
+    const ballGeo = new THREE.SphereGeometry(0.027, 20, 14);
+    const ballMat = new THREE.MeshStandardMaterial({ color: '#141010', roughness: 0.08 });
+    const irisGeo = new THREE.CircleGeometry(0.0245, 28);
     const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     for (const sx of [-1, 1]) {
       const e = new THREE.Group();
-      e.position.set(sx * 0.036, 0.012, 0.056);
-      e.rotation.y = sx * 0.2;
-      e.rotation.z = -sx * 0.12; // yeux en amande légèrement inclinés
+      e.position.set(sx * 0.047, 0.006, 0.088);
+      e.rotation.y = sx * 0.22;
       e.add(new THREE.Mesh(ballGeo, ballMat));
       const ir = new THREE.Mesh(irisGeo, this.mats.iris);
-      ir.position.z = 0.0172;
+      ir.position.z = 0.0262;
       e.add(ir);
-      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 6, 4), glint);
-      gl.position.set(-0.006, 0.007, 0.0178);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 8, 6), glint);
+      gl.position.set(-0.008 * sx, 0.009, 0.0262);
+      gl.scale.z = 0.4;
       e.add(gl);
-      e.scale.set(1, 0.78, 0.8);
+      const gl2 = new THREE.Mesh(new THREE.SphereGeometry(0.003, 6, 4), glint);
+      gl2.position.set(0.007 * sx, -0.008, 0.0262);
+      gl2.scale.z = 0.4;
+      e.add(gl2);
+      e.scale.set(1, EYE_H, 0.6);
       this.head.add(e);
       this.eyes.push(e);
     }
 
-    // oreilles : coquilles ouvertes vers l'avant, intérieur rosé
-    const shell = new THREE.ConeGeometry(1, 1, 12, 1, true, Math.PI / 2, Math.PI);
-    const inner = new THREE.MeshStandardMaterial({ color: '#d9a0a0', roughness: 0.9, side: THREE.DoubleSide });
+    // oreilles arrondies (profil tourné), intérieur rosé
+    const prof = [[1, 0], [0.97, 0.25], [0.85, 0.5], [0.62, 0.74], [0.34, 0.92], [0.1, 1], [0, 1]].map(([a, b]) => new THREE.Vector2(a, b));
+    const shell = new THREE.LatheGeometry(prof, 14, Math.PI / 2, Math.PI);
+    const inner = new THREE.MeshStandardMaterial({ color: '#efb3b5', roughness: 0.9, side: THREE.DoubleSide });
     for (const sx of [-1, 1]) {
       const ear = new THREE.Group();
-      ear.position.set(sx * 0.052, 0.062, -0.012);
-      ear.rotation.set(-0.12, sx * 0.45, -sx * 0.3);
+      ear.position.set(sx * 0.066, 0.068, -0.014);
+      ear.rotation.set(-0.15, sx * 0.4, -sx * 0.38);
       const out = new THREE.Mesh(shell, this.mats.ear);
-      out.scale.set(0.036, 0.074, 0.03);
-      out.position.y = 0.03;
+      out.scale.set(0.044, 0.066, 0.034);
+      out.position.y = -0.012;
       ear.add(out);
       const inn = new THREE.Mesh(shell, inner);
-      inn.scale.set(0.028, 0.06, 0.02);
-      inn.position.set(0, 0.026, 0.004);
+      inn.scale.set(0.033, 0.052, 0.022);
+      inn.position.set(0, -0.01, 0.005);
       ear.add(inn);
       this.head.add(ear);
       this.ears.push(ear);
     }
 
-    // moustaches et sourcils : fines lignes
+    // quelques moustaches discrètes
     const v: number[] = [];
     for (const sx of [-1, 1]) {
-      for (let k = 0; k < 5; k++) {
-        const y0 = -0.022 - k * 0.0045;
-        const ang = 0.22 - k * 0.11;
-        const len = 0.11 - Math.abs(k - 1.5) * 0.008;
-        v.push(sx * 0.02, y0, 0.098, sx * (0.02 + Math.cos(ang) * len), y0 + Math.sin(ang) * len * 0.6, 0.098 - len * 0.35);
+      for (let k = 0; k < 3; k++) {
+        const y0 = -0.026 - k * 0.006;
+        const ang = 0.15 - k * 0.15;
+        const len = 0.075;
+        v.push(sx * 0.03, y0, 0.1, sx * (0.03 + Math.cos(ang) * len), y0 + Math.sin(ang) * len * 0.6, 0.1 - len * 0.3);
       }
-      for (let k = 0; k < 2; k++) v.push(sx * (0.03 + k * 0.01), 0.04, 0.07, sx * (0.06 + k * 0.012), 0.085, 0.06);
     }
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    this.whiskers = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#f5f1e8', transparent: true, opacity: 0.55 }));
+    this.whiskers = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#fbf6ee', transparent: true, opacity: 0.45 }));
     this.head.add(this.whiskers);
   }
 
@@ -394,15 +397,15 @@ export class CatModel {
     for (const front of [true, false]) {
       for (const side of [-1, 1]) {
         const tube = new SweptTube(16, 12, new THREE.Vector3(0, 0, 1));
-        const paw = new THREE.Mesh(pawGeo, this.mats.leg);
-        paw.scale.set(0.027, 0.019, 0.036);
+        const paw = new THREE.Mesh(pawGeo, this.mats.paw);
+        paw.scale.set(0.034, 0.022, 0.042);
         // épaule/hanche (dans le corps), articulation, coude/genou, (jarret), poignet/pied, coussinet, bout
         const radii: [number, number][] = front
-          ? [[0.03, 0.044], [0.031, 0.046], [0.026, 0.03], [0.022, 0.024]]
-          : [[0.038, 0.064], [0.04, 0.068], [0.029, 0.034], [0.02, 0.025], [0.018, 0.02]];
+          ? [[0.036, 0.05], [0.037, 0.052], [0.031, 0.034], [0.028, 0.03]]
+          : [[0.046, 0.072], [0.048, 0.076], [0.035, 0.04], [0.028, 0.031], [0.027, 0.029]];
         const leg: Leg = front
-          ? { front, side, hip: new THREE.Vector3(side * 0.046, 0.275, SHOULDER_Z), a: 0.125, b: 0.127, m: 0, tube, paw, radii, ctrl: [] }
-          : { front, side, hip: new THREE.Vector3(side * 0.05, HIP.y, HIP.z), a: 0.12, b: 0.125, m: 0.085, tube, paw, radii, ctrl: [] };
+          ? { front, side, hip: new THREE.Vector3(side * 0.05, 0.245, SHOULDER_Z), a: 0.108, b: 0.108, m: 0, tube, paw, radii, ctrl: [] }
+          : { front, side, hip: new THREE.Vector3(side * 0.056, HIP.y, HIP.z), a: 0.1, b: 0.104, m: 0.07, tube, paw, radii, ctrl: [] };
         this.body.add(new THREE.Mesh(tube.geo, this.mats.leg), paw);
         this.legs.push(leg);
       }
@@ -423,6 +426,7 @@ export class CatModel {
     swap(this.mats.tail, tailTexture(c));
     swap(this.mats.leg, legTex);
     swap(this.mats.ear, legTex, false);
+    this.mats.paw.color.set(c.light);
     this.mats.iris.map?.dispose();
     this.mats.iris.map = irisTexture(c.eye);
     this.mats.iris.emissiveMap = this.mats.iris.map;
@@ -431,17 +435,17 @@ export class CatModel {
   }
 
   private buildAccessories(): void {
-    const neck = new THREE.Vector3(0, 0.402, 0.212);
+    const neck = new THREE.Vector3(0, 0.37, 0.178);
     const tilt = -0.85; // l'axe du cou monte vers l'avant
     // Écharpe
     const scarf = new THREE.Group();
     const red = lambert('#c8323a');
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.022, 8, 20), red);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.024, 8, 22), red);
     ring.rotation.x = tilt;
     scarf.add(ring);
     const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 3, 8), red);
     tail.scale.set(1.3, 1, 0.5);
-    tail.position.set(0.04, -0.085, 0.075);
+    tail.position.set(0.045, -0.09, 0.085);
     tail.rotation.set(0.45, 0, 0.25);
     scarf.add(tail);
     scarf.position.copy(neck);
@@ -455,7 +459,7 @@ export class CatModel {
       bow.add(c);
     }
     bow.add(new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), blue));
-    bow.position.set(0, 0.36, 0.285);
+    bow.position.set(0, 0.325, 0.25);
     bow.rotation.x = -0.6;
     // Casquette
     const cap = new THREE.Group();
@@ -467,15 +471,16 @@ export class CatModel {
     const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.01, 14, 1, false, -Math.PI / 2, Math.PI), lambert('#141c33'));
     visor.position.set(0, -0.026, 0.055);
     cap.add(visor);
-    cap.position.set(0, 0.078, 0.005);
+    cap.position.set(0, 0.096, -0.004);
+    cap.scale.setScalar(1.3);
     cap.rotation.x = -0.18;
     // Grelot
     const bell = new THREE.Group();
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.01, 6, 20), lambert('#2a9d8f'));
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.011, 6, 22), lambert('#2a9d8f'));
     collar.rotation.x = tilt;
     bell.add(collar);
     const gold = new THREE.Mesh(new THREE.SphereGeometry(0.019, 12, 8), new THREE.MeshStandardMaterial({ color: '#e8b830', metalness: 0.8, roughness: 0.3, emissive: '#3a2a00' }));
-    gold.position.set(0, -0.07, 0.065);
+    gold.position.set(0, -0.078, 0.07);
     bell.add(gold);
     bell.position.copy(neck);
 
@@ -521,7 +526,7 @@ export class CatModel {
     this.squash = Math.max(0, this.squash - dt * 4);
 
     // cycle de marche : avance proportionnelle à la distance parcourue (pas de glissement)
-    if (grounded) this.phase = (this.phase + (dt * this.speed * 5.2 * duty(this.speed)) / stride(this.speed)) % 1;
+    if (grounded) this.phase = (this.phase + (dt * this.speed * CAT_RUN * duty(this.speed)) / stride(this.speed)) % 1;
 
     // clignements, oreilles, regard
     this.nextBlink -= dt;
@@ -558,7 +563,7 @@ export class CatModel {
     const breath = 1 + Math.sin(t * (2.2 + sp * 4)) * (0.018 + (1 - mw) * 0.01);
     const stretch = 1 + air * (this.vy > 0 ? 0.05 : 0.02) + gallop * Math.cos(ph * 2) * 0.03;
     const off = (z: number) => {
-      const u = z / 0.25;
+      const u = z / 0.2;
       return { x: bend * u * u * 1.2, y: arch * (1 - u * u) };
     };
     const ctrl: Ring[] = SPINE.map(([z, y, rx, ry], i) => {
@@ -580,11 +585,11 @@ export class CatModel {
     this.inv.copy(this.body.matrix).invert();
 
     // --- tête : reste à peu près horizontale, regarde dans les virages
-    const nk = off(0.3);
-    this.head.position.set(nk.x * 1.3, 0.47 + nk.y, 0.285 * stretch);
+    const nk = off(HEAD_Z);
+    this.head.position.set(nk.x * 1.3, HEAD_Y + nk.y, HEAD_Z * stretch);
     this.head.rotation.set(-pitch * 0.85 + 0.08 + air * 0.1 + Math.sin(t * 0.7) * 0.02 * (1 - mw), clamp(this.yawRate * 0.12, -0.45, 0.45) + this.lookYaw, 0);
     const bl = this.blink > 0 ? Math.sin((this.blink / 0.14) * Math.PI) : 0;
-    for (const e of this.eyes) e.scale.y = 0.78 * (1 - bl * 0.92);
+    for (const e of this.eyes) e.scale.y = EYE_H * (1 - bl * 0.92);
     this.ears.forEach((e, i) => {
       const tw = this.earTwitch > 0 && i === 0 ? 0.4 : 0;
       e.rotation.x = -0.12 - tw - air * 0.35 - gallop * 0.25;
@@ -672,7 +677,7 @@ export class CatModel {
   private poseTail(sit: number, air: number, mw: number, gallop: number): void {
     const t = this.time;
     const n = 9;
-    const segLen = 0.046;
+    const segLen = 0.04;
     // angle de départ (0 = horizontal vers l'arrière, positif = vers le haut)
     let pitch = lerp(lerp(-0.85, 0.95, mw), 0.15, gallop);
     pitch = lerp(pitch, 0.35, air);
@@ -680,13 +685,13 @@ export class CatModel {
     const curl = lerp(lerp(0.2, 0.06, mw), -0.04, gallop) * (1 - sit) - air * 0.05;
     const tipCurl = lerp(0.35, 0.5, mw) * (1 - gallop) * (1 - sit);
     let yaw = 0;
-    let x = 0, y = 0.34, z = -0.225;
+    let x = 0, y = 0.3, z = -0.17;
     const ctrl: Ring[] = [];
     const m = this.body.matrix;
     const pt = this.tmp;
     for (let i = 0; i <= n; i++) {
       const f = i / n;
-      const r = lerp(0.036, 0.022, f) * (i === 0 ? 1.15 : 1);
+      const r = lerp(0.046, 0.034, f) * (i === 0 ? 1.1 : 1);
       ctrl.push({ x, y, z, rx: r, ry: r });
       const sway = Math.sin(t * (1.5 + mw * 1.5) - i * 0.55) * (0.05 + f * 0.12) * (1 - sit * 0.6);
       yaw += sway + sit * 0.32 + clamp(-this.yawRate * 0.02, -0.08, 0.08);
