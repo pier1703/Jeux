@@ -14,7 +14,9 @@ export const ACCESSORIES: Record<string, { label: string; slot: 'cou' | 'tete' |
   echarpe: { label: 'Écharpe rouge', slot: 'cou', desc: 'Trouvée dans la cour secrète.' },
   noeud: { label: 'Nœud papillon', slot: 'cou', desc: 'Caché près de la falaise.' },
   casquette: { label: 'Casquette de marin', slot: 'tete', desc: 'Oubliée sur un toit.' },
-  grelot: { label: 'Grelot doré', slot: 'collier', desc: 'Récompense des trois lanternes.' },
+  grelot: { label: 'Grelot doré', slot: 'collier', desc: 'Récompense de la Grande Lanterne de l\'Horloge.' },
+  bonnet: { label: 'Bonnet de pêcheur', slot: 'tete', desc: 'Caché derrière les conteneurs des docks.' },
+  medaille: { label: 'Médaille du Phare', slot: 'collier', desc: 'Récompense du Grand Phare rallumé.' },
 };
 
 const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
@@ -484,9 +486,36 @@ export class CatModel {
     bell.add(gold);
     bell.position.copy(neck);
 
-    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell };
-    this.body.add(scarf, bow, bell);
-    this.head.add(cap);
+    // Bonnet de pêcheur
+    const beanie = new THREE.Group();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#d2553f'));
+    dome.scale.set(1, 0.95, 1);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.078, 0.034, 16), lambert('#b5402e'));
+    cuff.position.y = -0.006;
+    const pompom = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 1), lambert('#f4efe4'));
+    pompom.position.y = 0.07;
+    beanie.add(dome, cuff, pompom);
+    beanie.position.set(0, 0.092, -0.008);
+    beanie.scale.setScalar(1.3);
+    beanie.rotation.x = -0.18;
+    // Médaille du Phare
+    const medal = new THREE.Group();
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.011, 6, 22), lambert('#24345c'));
+    strap.rotation.x = tilt;
+    medal.add(strap);
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#f1c84b', metalness: 0.8, roughness: 0.3, emissive: '#3a2a00' });
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.007, 18), goldMat);
+    disc.rotation.x = Math.PI / 2 - 0.45;
+    disc.position.set(0, -0.082, 0.072);
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.004), lambert('#c8323a'));
+    mark.rotation.x = -0.45;
+    mark.position.set(0, -0.08, 0.077);
+    medal.add(disc, mark);
+    medal.position.copy(neck);
+
+    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell, bonnet: beanie, medaille: medal };
+    this.body.add(scarf, bow, bell, medal);
+    this.head.add(cap, beanie);
     for (const o of Object.values(this.acc)) o.visible = false;
   }
 

@@ -222,10 +222,13 @@ export class FogWall {
     const width = def.x1 - def.x0, depth = def.z1 - def.z0;
     // Mur fin : nappe le long de x. Zone large (autour de la tour) : nappe sur le pourtour, plus haute.
     const ring = width > 2 && depth > 2;
-    const perim = ring ? 2 * (width + depth) : width;
+    const alongZ = !ring && depth > width;
+    const perim = ring ? 2 * (width + depth) : alongZ ? depth : width;
+    const y0 = def.y ?? 0;
     const n = Math.round(perim / 1.6);
     const layers = ring ? 4 : 2;
     const at = (t: number): [number, number] => {
+      if (alongZ) return [(def.x0 + def.x1) / 2, def.z0 + t * depth];
       if (!ring) return [def.x0 + t * width, (def.z0 + def.z1) / 2];
       let d = t * perim;
       if (d < width) return [def.x0 + d, def.z1];
@@ -240,7 +243,7 @@ export class FogWall {
     for (let i = 0; i < n; i++) {
       for (let layer = 0; layer < layers; layer++) {
         const [px, pz] = at((i + rng()) / n);
-        const cx = px, cy = 1.2 + layer * 3.0 + rng() * 1.5, cz = pz + (rng() - 0.5) * 1.5;
+        const cx = px + (alongZ ? (rng() - 0.5) * 1.5 : 0), cy = y0 + 1.2 + layer * 3.0 + rng() * 1.5, cz = pz + (alongZ ? 0 : (rng() - 0.5) * 1.5);
         const size = 5 + rng() * 3 + (layer % 2) * 2;
         const ph = rng() * 6;
         for (const [ux, uy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
@@ -409,7 +412,7 @@ export function makePuddles(list: Puddle[]): THREE.Mesh[] {
   return list.map((p) => {
     const m = new THREE.Mesh(geo, mat);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(p.x, 0.015, p.z);
+    m.position.set(p.x, (p.y ?? 0) + 0.015, p.z);
     m.scale.set(p.rx, p.rz, 1);
     m.receiveShadow = true;
     return m;

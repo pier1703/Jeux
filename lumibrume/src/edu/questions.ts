@@ -154,6 +154,18 @@ const MATHS: Record<string, Gen[]> = {
         `${n} × ${p} = ${p * n} €, puis ${paid} − ${p * n} = ${paid - p * n} €.`);
     },
   ],
+  'Proportionnalité': [
+    () => {
+      const k = int(2, 6), a = int(2, 5), b = int(6, 10);
+      return num('Proportionnalité', `${a} caisses de poissons pèsent ${a * k * 5} kg. Combien pèsent ${b} caisses identiques (en kg) ?`, b * k * 5,
+        `Une caisse pèse ${a * k * 5} ÷ ${a} = ${k * 5} kg, donc ${b} caisses pèsent ${b} × ${k * 5} = ${b * k * 5} kg.`);
+    },
+    () => {
+      const v = int(2, 5), t = int(3, 8);
+      return num('Proportionnalité', `Un bateau avance de ${v} km en 1 heure, toujours à la même vitesse. Combien de km fait-il en ${t} heures ?`, v * t,
+        `En 1 h : ${v} km. En ${t} h : ${t} fois plus, soit ${v} × ${t} = ${v * t} km.`);
+    },
+  ],
   'Périmètre et aire': [
     () => {
       const L = int(5, 12), l = int(2, L - 1);
@@ -249,6 +261,10 @@ const ANGLAIS: Record<string, Item[]> = {
     ['Que veut dire « a lighthouse » ?', 'un phare', ['une maison légère', 'une lampe', 'une étoile'], 'Light = lumière, house = maison : a lighthouse = un phare.'],
     ['Que veut dire « a roof » ?', 'un toit', ['une route', 'une roue', 'une porte'], 'A roof = un toit, le terrain de jeu du chat !'],
     ['Comment dit-on « une tour » ?', 'a tower', ['a town', 'a tree', 'a train'], 'Une tour = a tower.'],
+    ['Que veut dire « a seagull » ?', 'une mouette', ['un phoque', 'un bateau', 'une vague'], 'A seagull = une mouette, l\'oiseau du port.'],
+    ['Comment dit-on « un poisson » ?', 'a fish', ['a dish', 'a ship', 'a fork'], 'Un poisson = a fish.'],
+    ['Que veut dire « a wave » ?', 'une vague', ['un vent', 'un mur', 'une ville'], 'A wave = une vague.'],
+    ['Que veut dire « the harbour » ?', 'le port', ['la plage', 'le phare', 'la colline'], 'The harbour = le port.'],
   ],
   'Phrases': [
     ['« I am ten years old » veut dire…', 'J\'ai dix ans.', ['Je suis à dix.', 'Il a dix ans.', 'J\'ai dix chats.'], 'En anglais, on dit « je suis dix ans vieux » : I am ten years old.'],

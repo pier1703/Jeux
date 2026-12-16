@@ -43,6 +43,8 @@ export class WorldBuilder {
   private parts: THREE.BufferGeometry[] = [];
   /** Matière par défaut selon la couleur (évite de la préciser partout). */
   patFor: ((color: string) => Pat | undefined) | null = null;
+  /** Décalage vertical appliqué à tout ce qui est ajouté (pour bâtir un quartier plus bas, comme le port). */
+  oy = 0;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
@@ -53,6 +55,7 @@ export class WorldBuilder {
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(matrix);
+    if (this.oy) g.translate(0, this.oy, 0);
     if (pat === 0 && this.patFor && typeof color === 'string') pat = this.patFor(color.toLowerCase()) ?? 0;
     const c = new THREE.Color(color);
     const n = g.attributes.position.count;
@@ -90,8 +93,8 @@ export class WorldBuilder {
 
   collider(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, o: BoxOpts = {}): Box {
     const b: Box = {
-      min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)],
-      max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)],
+      min: [Math.min(x0, x1), Math.min(y0, y1) + this.oy, Math.min(z0, z1)],
+      max: [Math.max(x0, x1), Math.max(y0, y1) + this.oy, Math.max(z0, z1)],
       solid: true,
       cam: o.cam !== false,
       tag: o.tag,

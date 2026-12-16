@@ -4,8 +4,14 @@ Jeu éducatif d'exploration en 3D pour le CM2 (10-11 ans). On dirige un petit ch
 d'une ville portuaire envahie par la Brume Grise. Chaque lanterne rallumée (en réussissant 3 questions de
 français, maths ou anglais) fait reculer la brume, rend ses couleurs à la ville et ouvre un nouveau passage.
 
-- 4 lanternes : Mots (français), Nombres (maths), Voyageurs (anglais, sur la Capitainerie)
-  et la Grande Lanterne de l'Horloge (tout mélangé, en haut de la tour).
+- **Zone 1, la vieille ville** — 4 lanternes : Mots (français), Nombres (maths), Voyageurs (anglais,
+  sur la Capitainerie) et la Grande Lanterne de l'Horloge (tout mélangé, en haut de la tour).
+- **Zone 2, le Port et les Quais** — on y descend par l'escalier taillé dans la falaise (brèche à l'ouest
+  du garde-corps, ouverte par la Grande Lanterne). 4 lanternes : la Halle aux Poissons (français),
+  la Grue des docks (maths, au bout de sa flèche), La Mouette dans la marina (anglais, en haut du mât)
+  et le Grand Phare (tout mélangé, escalier en spirale). Tomber à l'eau ramène simplement au dernier sol sûr.
+- Récompenses : croquettes (46), accessoires cachés (écharpe, casquette, nœud, bonnet de pêcheur),
+  le Grelot doré (Grande Lanterne) et la Médaille du Phare (fin du jeu).
 - 100 % hors ligne : aucune publicité, aucun appel réseau, sauvegarde locale (`localStorage`).
 - Tablette Android en paysage (référence 1280 × 800) et ordinateur (clavier/souris).
 
@@ -36,7 +42,7 @@ cd lumibrume
 npm install
 npm run dev      # serveur local avec rechargement (http://localhost:5173)
 npm run check    # vérification TypeScript
-npm test         # tests : questions, physique, parcours du niveau, sauvegarde
+npm test         # tests : questions, physique, parcours des deux zones, sauvegarde
 npm run build    # vérifie + teste + construit dist/index.html (un seul fichier autonome)
 ```
 
@@ -65,7 +71,7 @@ src/camera.ts         caméra à la troisième personne avec anti-collision
 src/input.ts          clavier, souris, tactile (joystick + boutons)
 src/cat.ts            modèle 3D du chat (corps souple, pattes articulées), animation, accessoires
 src/catFur.ts         pelages peints par le code (rayures, ventre, yeux)
-src/world/level.ts    zone 1 : Place de la Fontaine, Cour des Horlogers, Tour de l'Horloge
+src/world/level.ts    zone 1 (ville haute) et zone 2 (port : halle, docks, marina, phare)
 src/world/builder.ts  fusion du décor en blocs de 18 m (rapide sur tablette)
 src/world/material.ts matière du décor : pavés, tuiles, briques, bois, usure, pluie
 src/world/props.ts    lanternes, croquettes, brume, enseignes, flaques, poussière, Lumo

@@ -14,7 +14,9 @@ import { buildLevel, type LevelDefs } from './world/level';
 import { Collectible, Dust, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, patchSaturation, worldSat } from './world/props';
 
 type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'parent';
-const LANTERN_COUNT = 4;
+const LANTERN_COUNT = 8;
+const TOWN_LANTERNS = ['l1', 'l2', 'l3', 'l4'];
+const PORT_LANTERNS = ['l5', 'l6', 'l7', 'l8'];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -26,13 +28,25 @@ const MOOD = [
   { sat: 0.84, near: 26, far: 140, fog: '#d4a99c' },
   { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
 ];
+/** Même principe sur le port, selon ses quatre lanternes. */
+const PORT_MOOD = [
+  { sat: 0.42, near: 8, far: 70, fog: '#9da6bf' },
+  { sat: 0.56, near: 12, far: 90, fog: '#aaa6bb' },
+  { sat: 0.7, near: 18, far: 120, fog: '#bea8ae' },
+  { sat: 0.85, near: 28, far: 160, fog: '#d2aa9e' },
+  { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
+];
 
 const OBJECTIVES = [
   'Rallume la Lanterne des Mots, sur le toit de la maison ouest.',
   'Trouve la Lanterne des Nombres dans la Cour des Horlogers.',
   'Escalade la Capitainerie, à l\'est de la tour, pour la Lanterne des Voyageurs.',
   'Grimpe en spirale jusqu\'en haut de la Tour de l\'Horloge.',
-  'Le Vieux Port brille ! Cherche les croquettes et les secrets.',
+  'Descends au port par l\'escalier de la falaise (brèche à l\'ouest du garde-corps), puis monte sur la Halle aux Poissons.',
+  'Grimpe sur les conteneurs des docks, à l\'est, et marche jusqu\'au bout de la grue.',
+  'Dans la marina, saute de bateau en bateau jusqu\'en haut du mât de La Mouette.',
+  'Monte l\'escalier en spirale du Grand Phare, au bout de la jetée.',
+  'Lumibrume brille de nouveau ! Cherche les croquettes et les secrets.',
 ];
 
 export class Game {
@@ -52,7 +66,7 @@ export class Game {
   private accs: Collectible[] = [];
   private fogWalls: Record<string, FogWall> = {};
   private lampMats: THREE.MeshLambertMaterial[] = [];
-  private lampHalos: THREE.Sprite[][] = [[], [], [], []];
+  private lampHalos: THREE.Sprite[][] = Array.from({ length: LANTERN_COUNT }, () => []);
   private signs: Sign[] = [];
   private dust = new Dust();
   private sunLight: THREE.DirectionalLight;
@@ -67,6 +81,7 @@ export class Game {
   private sky: THREE.Mesh;
   private sun: THREE.Sprite;
   private beam: THREE.Group;
+  private beamMat!: THREE.MeshBasicMaterial;
   private hemi: THREE.HemisphereLight;
   private exercise: ExercisePanel;
 
@@ -79,6 +94,7 @@ export class Game {
   private playAcc = 0;
   private saveTimer = 0;
   private lastGround: [number, number, number] = [0, 0, 6];
+  private lastSplash = -99;
   private mood = { sat: MOOD[0].sat, near: MOOD[0].near, far: MOOD[0].far, fog: new THREE.Color(MOOD[0].fog) };
   private nearLantern: Lantern | null = null;
   private dialogQueue: string[] = [];
@@ -254,14 +270,15 @@ export class Game {
 
   private makeLighthouseBeam(): THREE.Group {
     const g = new THREE.Group();
-    g.position.set(46, 13.5, -170);
+    g.position.set(-34, 4.3, -68); // sommet du Grand Phare
     const mat = new THREE.MeshBasicMaterial({ color: '#fff2c4', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.beamMat = mat;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(8, 90, 12, 1, true), mat);
     cone.rotation.z = Math.PI / 2;
     cone.position.x = 45;
     g.add(cone);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#fff2c4', transparent: true, opacity: 1, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.scale.setScalar(18);
+    glow.scale.setScalar(7);
     g.add(glow);
     g.visible = false;
     return g;
@@ -269,7 +286,7 @@ export class Game {
 
   private makeLamps(): void {
     const geo = new THREE.BoxGeometry(0.24, 0.3, 0.24);
-    for (let zone = 0; zone < 4; zone++) this.lampMats.push(new THREE.MeshLambertMaterial({ color: '#59607a', emissive: '#000000' }));
+    for (let zone = 0; zone < LANTERN_COUNT; zone++) this.lampMats.push(new THREE.MeshLambertMaterial({ color: '#59607a', emissive: '#000000' }));
     for (const l of this.defs.lamps) {
       const m = new THREE.Mesh(geo, this.lampMats[l.zone]);
       m.position.set(l.x, l.y, l.z);
@@ -321,7 +338,7 @@ export class Game {
     this.rig.yaw = s.pos ? s.camYaw : this.defs.spawn.yaw;
     this.heading = this.rig.yaw + Math.PI;
     this.rig.snap(sp[0], sp[1], sp[2]);
-    const m = MOOD[Math.min(LANTERN_COUNT, this.litCount())];
+    const m = this.targetMood();
     if (!animate) {
       this.mood.sat = m.sat;
       this.mood.near = m.near;
@@ -594,6 +611,14 @@ export class Game {
     return this.save.lanterns.length;
   }
 
+  /** Ambiance du quartier où se trouve le chat (la ville en haut, le port en bas de la falaise). */
+  private targetMood() {
+    const p = this.body.pos;
+    const inPort = p.y < -4 || p.z < -29;
+    const lit = (ids: string[]) => ids.filter((id) => this.save.lanterns.includes(id)).length;
+    return inPort ? PORT_MOOD[lit(PORT_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
+  }
+
   private updateHUD(): void {
     $('c-croq').querySelector('span')!.textContent = `${this.save.croquettes.length}/${this.croqs.length}`;
     $('c-lant').querySelector('span')!.textContent = `${this.litCount()}/${LANTERN_COUNT}`;
@@ -637,7 +662,7 @@ export class Game {
   private openExercise(subject: LanternSubject, title: string, lantern: Lantern | null): void {
     this.setState('exo');
     $('prompt').hidden = true;
-    const required = this.profile.required + (lantern?.def.id === 'l4' ? 1 : 0);
+    const required = this.profile.required + (lantern?.def.subject === 'mixte' ? 1 : 0);
     this.exercise.start(subject, title, required, (ok) => {
       this.setState('play');
       if (ok && lantern) this.lightLantern(lantern);
@@ -667,14 +692,31 @@ export class Game {
       this.say('Hello, hello ! La Lanterne des Voyageurs brille. Regarde : la brume quitte la Tour de l\'Horloge !');
       this.say('Tout en haut, la Grande Lanterne t\'attend. Ses énigmes mélangent tout ce que tu sais !');
     } else if (l.def.id === 'l4') {
-      this.say(`Regarde, ${n} ! Là-bas, sur la mer… le Grand Phare !`);
-      this.say('Il est éteint lui aussi. Ce sera notre prochain voyage. En attendant, voici un cadeau : le Grelot doré !');
-      if (!this.save.accessories.includes('grelot')) {
-        this.save.accessories.push('grelot');
-        this.toggleEquip('grelot', true);
-      }
+      this.say(`Regarde, ${n} ! En bas de la falaise, au bout de la jetée… le Grand Phare !`);
+      this.say('Il est éteint, comme tout le port. La brume a quitté la brèche du garde-corps, à l\'ouest : un escalier descend jusqu\'aux quais !');
+      this.say('Avant de partir, voici un cadeau : le Grelot doré !');
+      this.gift('grelot');
+    } else if (l.def.id === 'l5') {
+      this.say('Les mots reviennent au port ! La brume se retire des docks, à l\'est.');
+      this.say('Là-bas, la grue tient une lanterne au bout de sa flèche… Les conteneurs feront de bonnes marches !');
+    } else if (l.def.id === 'l6') {
+      this.say('Bravo pour les calculs ! Regarde, les bateaux de la marina sortent de la brume.');
+      this.say('La lanterne de La Mouette est tout en haut de son mât. Saute de bateau en bateau !');
+    } else if (l.def.id === 'l7') {
+      this.say('Ahoy ! La lanterne de La Mouette brille. La jetée du Grand Phare est dégagée !');
+      this.say('Le phare t\'attend tout au bout. Ses énigmes mélangent tout ce que tu sais !');
+    } else if (l.def.id === 'l8') {
+      this.say(`Le Grand Phare brille de nouveau, ${n} ! Sa lumière balaie toute la mer.`);
+      this.say('Lumibrume est sauvée de la brume. Merci ! Voici la Médaille du Phare, rien que pour toi.');
+      this.gift('medaille');
     }
     this.persist();
+  }
+
+  private gift(id: string): void {
+    if (this.save.accessories.includes(id)) return;
+    this.save.accessories.push(id);
+    this.toggleEquip(id, true);
   }
 
   private openFog(id: string | null, animate: boolean): void {
@@ -691,7 +733,7 @@ export class Game {
       m.color.set(on ? '#ffe3a1' : '#59607a');
       this.lampHalos[zone].forEach((h) => (h.visible = on));
     });
-    this.beam.visible = this.save.lanterns.includes('l4');
+    this.beam.visible = this.save.lanterns.includes('l8');
   }
 
   // ───────────────────────────── Boucle ─────────────────────────────
@@ -752,10 +794,12 @@ export class Game {
     if (ev.jump) this.body.requestJump();
     this.body.update(dt, wx, wz);
     const p = this.body.pos;
-    if (p.y < -5) {
-      // sécurité : retour au dernier sol sûr
+    if (p.y < -11.1) {
+      // tombé à l'eau : retour au dernier sol sûr
       [p.x, p.y, p.z] = this.lastGround;
       this.body.vel = { x: 0, y: 0, z: 0 };
+      if (this.time - this.lastSplash > 20) this.say('Plouf ! Les chats n\'aiment pas l\'eau… Lumo te ramène sur la terre ferme.');
+      this.lastSplash = this.time;
     }
     if (this.body.onGround && this.body.landImpact === 0) this.lastGround = [p.x, p.y, p.z];
 
@@ -881,9 +925,9 @@ export class Game {
     if (!next) return;
     if (key === 'KeyL') this.lightLantern(next);
     if (key === 'KeyT') {
-      this.body.pos = { x: next.def.x + 1.2, y: next.def.y + 0.1, z: next.def.z };
+      this.body.pos = { x: next.def.x + 0.75, y: next.def.y + 0.1, z: next.def.z };
       this.body.vel = { x: 0, y: 0, z: 0 };
-      this.rig.snap(next.def.x + 1.2, next.def.y, next.def.z);
+      this.rig.snap(next.def.x + 0.75, next.def.y, next.def.z);
     }
   }
 
@@ -909,7 +953,7 @@ export class Game {
 
   private updateWorld(dt: number): void {
     // Ambiance qui évolue doucement vers celle du nombre de lanternes allumées
-    const m = MOOD[Math.min(LANTERN_COUNT, this.litCount())];
+    const m = this.targetMood();
     const k = Math.min(1, dt * 0.6);
     this.mood.sat += (m.sat - this.mood.sat) * k;
     this.mood.near += (m.near - this.mood.near) * k;
@@ -925,15 +969,21 @@ export class Game {
     this.sky.position.copy(this.camera.position);
     this.sun.position.copy(this.camera.position).add(new THREE.Vector3(-420, 70, 160));
     this.sun.material.opacity = 0.35 + this.mood.sat * 0.6;
-    if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
+    if (this.beam.visible) {
+      this.beam.rotation.y = this.time * 0.6;
+      // le faisceau s'efface quand on est tout près (sinon il éblouit au sommet du phare)
+      const d = this.camera.position.distanceTo(this.beam.position);
+      this.beamMat.opacity = 0.22 * THREE.MathUtils.clamp((d - 8) / 25, 0, 1);
+    }
 
     const p = this.body.pos;
     // L'ombre du soleil suit le chat (alignée sur les texels pour éviter le scintillement)
     if (this.shadowsOn) {
       const step = 32 / this.sunLight.shadow.mapSize.x;
       const cx = Math.round(p.x / step) * step, cz = Math.round(p.z / step) * step;
-      this.sunLight.target.position.set(cx, 0, cz);
-      this.sunLight.position.set(cx - 22, 26, cz + 14);
+      const cy = p.y < -4 ? -10 : 0;
+      this.sunLight.target.position.set(cx, cy, cz);
+      this.sunLight.position.set(cx - 22, cy + 26, cz + 14);
     }
     for (const sg of this.signs) sg.update(dt, this.time);
     if (this.dust.points.visible) this.dust.update(this.time, new THREE.Vector3(p.x, p.y, p.z));
