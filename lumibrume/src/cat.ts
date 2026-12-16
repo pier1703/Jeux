@@ -19,6 +19,8 @@ export const ACCESSORIES: Record<string, { label: string; slot: 'cou' | 'tete' |
   medaille: { label: 'Médaille du Phare', slot: 'collier', desc: 'Récompense du Grand Phare rallumé.' },
   paille: { label: 'Chapeau de paille', slot: 'tete', desc: 'Oublié au fond du verger, près du mur.' },
   cape: { label: 'Cape étoilée', slot: 'cou', desc: 'Récompense de la Lanterne des Étoiles.' },
+  foulard: { label: 'Foulard jaune', slot: 'cou', desc: 'Oublié dans un coin du quai, au bord de la falaise.' },
+  lunettes: { label: 'Lunettes d\'aviateur', slot: 'tete', desc: 'Récompense de la Lanterne de la Montgolfière.' },
 };
 
 const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
@@ -546,9 +548,46 @@ export class CatModel {
       cloth.add(star);
     }
 
-    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell, bonnet: beanie, medaille: medal, paille: straw, cape };
-    this.body.add(scarf, bow, bell, medal, cape);
-    this.head.add(cap, beanie, straw);
+    // Foulard jaune (noué, pointe sur le poitrail)
+    const scarfY = new THREE.Group();
+    const yellow = lambert('#f2c14e');
+    const ringY = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.018, 8, 22), yellow);
+    ringY.rotation.x = tilt;
+    scarfY.add(ringY);
+    const tri = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.11, 3), yellow);
+    tri.scale.set(1, 1, 0.25);
+    tri.rotation.set(Math.PI - 0.5, 0, 0);
+    tri.position.set(0, -0.07, 0.09);
+    scarfY.add(tri);
+    for (let i = 0; i < 4; i++) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), lambert('#c8323a'));
+      dot.position.set((i % 2 ? 1 : -1) * 0.018, -0.06 - Math.floor(i / 2) * 0.025, 0.1 - Math.floor(i / 2) * 0.012);
+      scarfY.add(dot);
+    }
+    scarfY.position.copy(neck);
+    // Lunettes d'aviateur (relevées sur le front)
+    const goggles = new THREE.Group();
+    const leather = lambert('#6b4a33');
+    const strapG = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.009, 6, 24), leather);
+    strapG.rotation.x = Math.PI / 2;
+    goggles.add(strapG);
+    const brass = new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.7, roughness: 0.35 });
+    const lensMat = new THREE.MeshStandardMaterial({ color: '#7fd3e8', metalness: 0.2, roughness: 0.1, emissive: '#1c4a55' });
+    for (const sx of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.022, 14), brass);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(sx * 0.03, 0.004, 0.072);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 14), lensMat);
+      lens.position.set(sx * 0.03, 0.004, 0.0835);
+      goggles.add(rim, lens);
+    }
+    goggles.position.set(0, 0.07, 0.0);
+    goggles.rotation.x = -0.35;
+    goggles.scale.setScalar(1.25);
+
+    this.acc = { echarpe: scarf, noeud: bow, casquette: cap, grelot: bell, bonnet: beanie, medaille: medal, paille: straw, cape, foulard: scarfY, lunettes: goggles };
+    this.body.add(scarf, bow, bell, medal, cape, scarfY);
+    this.head.add(cap, beanie, straw, goggles);
     for (const o of Object.values(this.acc)) o.visible = false;
   }
 

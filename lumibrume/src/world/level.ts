@@ -975,7 +975,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { id: 'l9', subject: 'francais', title: 'Lanterne de la Serre', x: -13, y: 4, z: 24.4, opens: 'fog9' },
       { id: 'l10', subject: 'maths', title: 'Lanterne du Moulin', x: MX, y: T1 + G, z: MZ + 2.45, opens: 'fog10' },
       { id: 'l11', subject: 'anglais', title: 'Lanterne du Château d\'eau', x: 19, y: T2 + WT, z: 49.6, opens: 'fog11' },
-      { id: 'l12', subject: 'mixte', title: 'Lanterne des Étoiles', x: 0, y: T3 + 8.2, z: 67, opens: null },
+      { id: 'l12', subject: 'mixte', title: 'Lanterne des Étoiles', x: 0, y: T3 + 8.2, z: 67, opens: 'fog12' },
     ];
     hints.push(
       { id: 'h-porte', x: 0, y: 0, z: 10.5, r: 2.6, text: 'La Porte des Jardins est ouverte ! Une colline fleurie se cache derrière la ville.', needLit: 'l8', needUnlit: 'l9' },
@@ -998,8 +998,231 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     };
   }
 
+  // ═════════════ ZONE 4 : le Quartier des Canaux (à l'ouest de la ville) ═════════════
+  function buildCanaux() {
+    const fogs: FogDef[] = [];
+    const hints: Hint[] = [];
+    const signs: SignDef[] = [];
+    const croq: number[][] = [];
+    const at = (x: number, y: number, z: number) => croq.push([x, y, z]);
+    const STONE = '#b9ab92', WATER_Y = -0.9;
+    const CX0 = -40, CX1 = -36; // le canal
+
+    // ── Le canal ──
+    b.box(CX0, -2, -28, CX1, -1.6, 18, '#3b5a5e');
+    b.deco(CX0, WATER_Y - 0.05, -28, CX1, WATER_Y, 18, C.water, PAT.lisse);
+    b.deco(CX0 - 0.02, -1.6, -28, CX0, 0, 18, shade(STONE, -0.15));
+    b.deco(CX1, -1.6, -28, CX1 + 0.02, 0, 18, shade(STONE, -0.15));
+    b.deco(CX0 - 0.35, 0, -27.85, CX0, 0.02, 18, STONE);
+    b.deco(CX1, 0, -27.85, CX1 + 0.35, 0.02, 18, STONE);
+    b.deco(CX0, -1.6, 17.9, CX1, 0, 18, shade(STONE, -0.2));
+    for (let z = -26; z < 17; z += 3.1) b.shape(cyl8, CX0 + 0.5 + rng() * 3, WATER_Y + 0.01, z + rng(), C.leaf, [0, 0, 0], [0.22, 0.01, 0.22]);
+    // canards
+    for (const [dx, dz, ry] of [[-38.6, -11, 0.5], [-37.9, -10.2, 2.4], [-38.2, 4, 1.2]]) {
+      b.shape(ico, dx, WATER_Y + 0.08, dz, C.white, [0, ry, 0], [0.16, 0.1, 0.22]);
+      b.shape(ico, dx + Math.sin(ry) * 0.16, WATER_Y + 0.22, dz + Math.cos(ry) * 0.16, '#3f7a4a', [0, 0, 0], [0.07, 0.07, 0.07]);
+    }
+    // garde-corps de la falaise (le mur invisible existe déjà)
+    b.box(-60, 0, -28, -22, 0.7, -27.85, C.iron);
+    for (let x = -59.5; x < -22; x += 1.5) b.deco(x - 0.06, 0, -28, x + 0.06, 0.75, -27.85, C.iron);
+    // rue pavée depuis la porte
+    b.deco(-36, 0, -7.6, -16, 0.012, -6.2, C.cobbleDark);
+    b.deco(-60, 0, -7.6, -40, 0.012, -6.2, C.cobbleDark);
+
+    // ── Pont principal (bloqué par la brume tant que le marché est éteint) ──
+    b.box(CX0 - 0.2, -0.35, -8.2, CX1 + 0.2, 0, -5.6, STONE);
+    b.shape(new THREE.TorusGeometry(1.6, 0.2, 4, 10, Math.PI), -38, -1.6, -8.25, shade(STONE, -0.08));
+    b.shape(new THREE.TorusGeometry(1.6, 0.2, 4, 10, Math.PI), -38, -1.6, -5.55, shade(STONE, -0.08));
+    b.box(CX0 - 0.2, 0, -8.2, CX1 + 0.2, 0.55, -8.0, STONE);
+    b.box(CX0 - 0.2, 0, -5.8, CX1 + 0.2, 0.55, -5.6, STONE);
+    fogs.push({ id: 'fog13', x0: -35.4, x1: -34.8, z0: -8.4, z1: -5.4 });
+
+    // ── Rive est : la place du Marché ──
+    // Marché couvert (Lanterne des Mots du canal)
+    house(-34, 2, -24, 14, 5.0, { wall: '#9a6b55', faces: ['S', 'E', 'W'], doors: ['S', 'W'], shutters: C.teal, lit: 0.5 });
+    b.shape(makePrism(4.2, 1.4, 6.4), -29, 5.0, 11, '#a9d3dc', [0, 0, 0], [1, 1, 1], PAT.lisse);
+    b.collider(-31, 5.0, 8, -27, 6.2, 14);
+    for (const x of [-32.5, -25.5]) b.shape(cyl6, x, 5.4, 13.2, C.iron, [0, 0, 0], [0.1, 0.8, 0.1]);
+    // parcours : caisse → caisses → auvent → balcon → climatiseur → toit
+    crate(-25.4, 1.0, 0, 1, 0.9);
+    crate(-26.8, 1.0, 0, 1, 0.9);
+    crate(-26.8, 1.0, 0.9, 1, 0.9);
+    awning(-28.6, 0.9, -27.4, 2.0, 2.7, false, C.red, C.white);
+    b.deco(-28.55, 0, 0.92, -28.5, 2.55, 0.97, C.iron);
+    b.deco(-27.5, 0, 0.92, -27.45, 2.55, 0.97, C.iron);
+    b.box(-30.2, 3.45, 1.0, -29.0, 3.6, 2.0, C.trim);
+    b.deco(-30.2, 3.6, 0.98, -29.0, 3.95, 1.02, C.iron);
+    acUnit(-31.8, 1.1, -30.6, 2.0, 4.05);
+    // étals, terrasse de café, fleurs
+    fishStall(-32, -2, C.teal);
+    fishStall(-26, -3.5, C.red);
+    for (const [tx, tz] of [[-30, -14], [-27, -15.5], [-31, -18], [-26.5, -19]]) {
+      b.shape(cyl8, tx, 0.36, tz, C.iron, [0, 0, 0], [0.05, 0.72, 0.05]);
+      b.shape(cyl8, tx, 0.74, tz, C.white, [0, 0, 0], [0.45, 0.04, 0.45]);
+      b.collider(tx - 0.45, 0, tz - 0.45, tx + 0.45, 0.76, tz + 0.45);
+    }
+    b.shape(cyl8, -28.5, 2.1, -16.6, C.red, [0, 0, 0], [0.06, 4.2, 0.06]);
+    b.shape(new THREE.ConeGeometry(1, 1, 8), -28.5, 3.9, -16.6, C.red, [0, 0, 0], [2.0, 0.7, 2.0]);
+    flowerBed(-34.6, -12, 1.2, 3);
+    flowerBed(-34.6, 8, 1.2, 4);
+    tree(-24.5, -24, 1);
+    tree(-33.5, -25, 0.9);
+    bench(-34.3, -20, false);
+    lampPost(-35.2, -2.5, 12);
+    lampPost(-35.2, -15, 12);
+    lampPost(-23, 16, 12);
+    stringLights([-34, 4.6, 1.9], [-22, 6.5, -4]);
+    at(-26.3, 1.8, 1.5);
+    at(-30.5, 3.6, 1.5);
+    at(-31, 0.76, -18);
+    at(-23, 0, 10);
+    at(-35, 0, 16.5);
+    signs.push({ text: 'Marché couvert', x: -26, y: 3.6, z: 1.96, rotY: Math.PI, w: 2.2, h: 0.46, color: '#ffd166', zone: 12 });
+
+    // ── Rive ouest, sud : l'Écluse et la maison de l'éclusier (Lanterne des Nombres) ──
+    house(-48, -20, -42, -14, 4.5, { wall: C.sage, faces: ['N', 'E', 'S'], doors: ['E'], shutters: C.white });
+    chimney(-47, -19, 4.5);
+    crate(-43.2, -14, 0, 1, 0.9);
+    crate(-44.6, -14, 0, 1, 0.9);
+    crate(-44.6, -14, 0.9, 1, 0.9);
+    b.box(-46.0, 2.55, -14, -45.0, 2.7, -12.9, C.woodLight);
+    b.deco(-45.55, 0, -13.0, -45.45, 2.55, -12.9, C.wood);
+    b.box(-47.6, 3.45, -14, -46.4, 3.6, -12.9, C.trim);
+    b.deco(-47.6, 3.6, -12.92, -46.4, 3.95, -12.88, C.iron);
+    // portes de l'écluse, ouvertes le long des murs (décor)
+    for (const z of [-21, -13]) {
+      b.deco(CX0, WATER_Y - 0.6, z, CX0 + 1.6, 0.25, z + 0.25, C.wood);
+      b.deco(CX1 - 1.6, WATER_Y - 0.6, z, CX1, 0.25, z + 0.25, C.wood);
+      b.deco(CX0 - 0.6, 0, z - 0.1, CX0 - 0.3, 1.2, z + 0.35, C.iron);
+      b.deco(CX1 + 0.3, 0, z - 0.1, CX1 + 0.6, 1.2, z + 0.35, C.iron);
+    }
+    // roue à aubes contre la maison
+    const wheel = new THREE.TorusGeometry(1.5, 0.09, 4, 16);
+    b.shape(wheel, -41.4, 1.2, -17, C.wood, [0, Math.PI / 2, 0]);
+    b.shape(wheel, -41.0, 1.2, -17, C.wood, [0, Math.PI / 2, 0]);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      b.deco(-41.45, 1.2 + Math.sin(a) * 1.45 - 0.1, -17 + Math.cos(a) * 1.45 - 0.3, -40.95, 1.2 + Math.sin(a) * 1.45 + 0.1, -17 + Math.cos(a) * 1.45 + 0.3, C.woodLight);
+    }
+    b.collider(-41.6, 0, -18.6, -40.8, 2.8, -15.4);
+    barrel(-49.5, -12);
+    barrel(-50.4, -12.6);
+    crate(-58, -26, 0, 1.2, 1.0);
+    tree(-55, -20, 1);
+    tree(-57, -10, 0.9);
+    bench(-52, -26.6, true);
+    lampPost(-41, -10, 13);
+    lampPost(-50, -22, 13);
+    at(-44.1, 1.8, -13.5);
+    at(-49.95, 0.9, -12.3);
+    at(-58, 0, -18);
+    at(-41.2, 2.8, -17);
+    signs.push({ text: 'Écluse', x: -41.96, y: 3.2, z: -15.2, rotY: Math.PI / 2, w: 1.2, h: 0.4, color: '#9bf0a8', zone: 13 });
+    fogs.push({ id: 'fog14', x0: -60, x1: -40, z0: -4.6, z1: -4.0 });
+
+    // ── Rive ouest, nord : les toits jusqu'à la Bibliothèque (Lanterne des Voyageurs) ──
+    crate(-53.0, -2.2, 0, 1, 0.9);
+    crate(-54.2, -2.2, 0, 1, 0.9);
+    crate(-54.2, -2.2, 0.9, 1, 0.9);
+    house(-56, -1.0, -52, 2.0, 2.6, { wall: C.rose, faces: ['S', 'E'], shutters: C.white });
+    house(-56, 2.6, -52, 5.6, 4.2, { wall: C.cream, faces: ['E'], shutters: C.blue });
+    house(-56, 6.2, -52, 9.2, 5.8, { wall: C.ochre, faces: ['E'], shutters: C.teal });
+    house(-60, 9.8, -52, 17, 7.4, { wall: '#7d8fb3', faces: ['S', 'E'], doors: ['E'], lit: 0.6 });
+    b.deco(-60.1, 7.2, 9.7, -51.9, 7.5, 17.1, C.trim);
+    for (const [cx, cz] of [[-58.5, 15.5], [-53.5, 15.5]]) b.shape(cone4, cx, 8.2, cz, C.roofDark, [0, Math.PI / 4, 0], [0.9, 1.6, 0.9]);
+    chimney(-55, 0, 2.6);
+    acUnit(-52, 3.2, -51.55, 4.2, 2.2, false);
+    laundry([-56, 3.6, 2.3], [-52, 3.9, 2.3]);
+    lampPost(-50.5, -1, 14);
+    lampPost(-58.5, 7, 14);
+    at(-54, 2.6, 0.5);
+    at(-54, 4.2, 4.1);
+    at(-53, 5.8, 8);
+    at(-58.6, 0, 0);
+    signs.push({ text: 'Bibliothèque', x: -56, y: 6.6, z: 9.76, rotY: Math.PI, w: 1.9, h: 0.44, color: '#c6a8ff', zone: 14 });
+
+    // ── La Tour d'amarrage et sa montgolfière (Lanterne des Étoiles filantes) ──
+    const TX = -45.5, TZ = 12, TH = 9.0;
+    const QW = '#a99a82';
+    const wallPieces: [number, number, number, number][] = [[-50, 6, -46.5, 6.4], [-44.5, 6, -41, 6.4], [-50, 6.4, -49.6, 17.5], [-41.4, 6.4, -41, 17.5], [-49.6, 17.1, -41.4, 17.5]];
+    for (const [x0, z0, x1, z1] of wallPieces) {
+      b.box(x0, 0, z0, x1, 2.6, z1, QW);
+      b.deco(x0 - 0.04, 2.6, z0 - 0.04, x1 + 0.04, 2.72, z1 + 0.04, shade(QW, -0.12));
+      b.collider(x0, 2.6, z0, x1, 40, z1, { cam: false });
+    }
+    fogs.push({ id: 'fog15', x0: -46.5, x1: -44.5, z0: 5.7, z1: 6.7 });
+    b.collider(TX - 1.6, 0, TZ - 1.6, TX + 1.6, TH, TZ + 1.6);
+    b.deco(TX - 1.6, 0, TZ - 1.6, TX + 1.6, TH, TZ + 1.6, C.woodLight);
+    for (const [px, pz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) b.deco(TX + px - 0.12, 0, TZ + pz - 0.12, TX + px + 0.12, TH, TZ + pz + 0.12, C.wood);
+    for (let y = 1.5; y < TH; y += 2.2) b.deco(TX - 1.64, y, TZ - 1.64, TX + 1.64, y + 0.12, TZ + 1.64, C.wood);
+    const RING = 2.05, LAP = 8 * RING, N_ST = 32, S_STEP = LAP / 20;
+    const spiral: [number, number, number][] = [];
+    for (let i = 0; i < N_ST; i++) {
+      const sp = (i * S_STEP) % LAP;
+      const side = Math.min(3, Math.floor(sp / (2 * RING) + 1e-6));
+      const u = sp - side * 2 * RING - RING;
+      const [lx, lz] = side === 0 ? [u, RING] : side === 1 ? [RING, -u] : side === 2 ? [-u, -RING] : [-RING, u];
+      const top = (TH * (i + 1)) / N_ST;
+      const x = TX + lx, z = TZ + lz;
+      b.box(x - 0.45, top - 0.3, z - 0.45, x + 0.45, top, z + 0.45, i % 2 ? C.woodLight : C.wood);
+      if (top > 0.8) b.deco(x - 0.06, top - 0.65, z - 0.06, x + 0.06, top - 0.3, z + 0.06, C.iron);
+      spiral.push([x, top, z]);
+    }
+    // nacelle en osier posée sur la tour, et le ballon au-dessus
+    const WICKER = '#b8864e';
+    b.deco(TX - 1.3, TH, TZ - 1.3, TX + 1.3, TH + 0.55, TZ - 1.2, WICKER);
+    b.deco(TX - 1.3, TH, TZ + 1.2, TX + 1.3, TH + 0.55, TZ + 1.3, WICKER);
+    b.deco(TX - 1.3, TH, TZ - 1.2, TX - 1.2, TH + 0.55, TZ - 0.3, WICKER);
+    b.deco(TX + 1.2, TH, TZ - 1.2, TX + 1.3, TH + 0.55, TZ + 1.2, WICKER);
+    const BY = TH + 7.6;
+    const gores = ['#e85d4a', '#f2c14e'];
+    for (let k = 0; k < 10; k++) {
+      b.shape(new THREE.SphereGeometry(1, 4, 12, (k / 10) * Math.PI * 2, Math.PI / 5), TX, BY, TZ, gores[k % 2], [0, 0, 0], [3.0, 3.6, 3.0]);
+    }
+    b.shape(new THREE.TorusGeometry(1.0, 0.12, 4, 12), TX, BY - 3.45, TZ, C.wood, [Math.PI / 2, 0, 0]);
+    for (const [px, pz] of [[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]]) {
+      const top: [number, number, number] = [TX + px * 0.8, BY - 3.45, TZ + pz * 0.8];
+      cable([TX + px, TH + 0.55, TZ + pz], top, 0.02, '#5a4632', 0.015);
+    }
+    cable([TX + 1.6, TH - 0.2, TZ], [-41.2, 2.6, TZ], 0.8, '#5a4632', 0.02);
+    lampPost(-48.8, 7.5, 15);
+    lampPost(-42.2, 16, 15);
+    at(...spiral[9]);
+    at(...spiral[22]);
+    at(-42.5, 0, 8);
+    signs.push({ text: 'Tour d\'amarrage', x: -48.3, y: 1.7, z: 5.96, rotY: Math.PI, w: 2.0, h: 0.42, color: '#ff9f6e', zone: 15 });
+
+    const lanterns: LanternDef[] = [
+      { id: 'l13', subject: 'francais', title: 'Lanterne du Marché couvert', x: -29, y: 5.0, z: 5, opens: 'fog13' },
+      { id: 'l14', subject: 'maths', title: 'Lanterne de l\'Écluse', x: -45, y: 4.5, z: -17, opens: 'fog14' },
+      { id: 'l15', subject: 'anglais', title: 'Lanterne de la Bibliothèque', x: -56, y: 7.4, z: 13.4, opens: 'fog15' },
+      { id: 'l16', subject: 'mixte', title: 'Lanterne de la Montgolfière', x: TX, y: TH, z: TZ, opens: null },
+    ];
+    hints.push(
+      { id: 'h-canal', x: -19, y: 0, z: -6.9, r: 2.6, text: 'La Porte du Canal est ouverte ! Un quartier de canaux se cachait à l\'ouest de la ville.', needLit: 'l12', needUnlit: 'l13' },
+      { id: 'h-marche', x: -27, y: 0, z: -1, r: 3, text: 'Le Marché couvert ! Des caisses, un auvent, un balcon… jusqu\'au toit.', needUnlit: 'l13' },
+      { id: 'h-fog13', x: -33.6, y: 0, z: -6.9, r: 2.2, text: 'La brume bloque le pont. La lanterne du marché pourrait la chasser.', needUnlit: 'l13' },
+      { id: 'h-ecluse', x: -43, y: 0, z: -10.5, r: 3, text: 'La maison de l\'éclusier : caisses, planche, balcon… et hop, sur le toit !', needLit: 'l13', needUnlit: 'l14' },
+      { id: 'h-toits', x: -50, y: 0, z: -3, r: 3, text: 'Les toits montent comme un escalier géant jusqu\'à la Bibliothèque. Saute de toit en toit !', needLit: 'l14', needUnlit: 'l15' },
+      { id: 'h-tour', x: -45.5, y: 0, z: 4.5, r: 2.8, text: 'La Tour d\'amarrage ! Son escalier tourne jusqu\'à la nacelle de la montgolfière.', needLit: 'l15', needUnlit: 'l16' },
+    );
+    return {
+      lanterns,
+      fogs: [{ id: 'fog12', x0: -16.6, x1: -16.0, z0: -8.2, z1: -5.6 }, ...fogs],
+      hints,
+      signs: [...signs, { text: 'Porte du Canal', x: -15.96, y: 3.3, z: -6.9, rotY: Math.PI / 2, w: 2.0, h: 0.42, color: '#2f5fa8', zone: -1 }],
+      croquettes: croq,
+      accessories: [{ id: 'foulard', x: -59, y: 0, z: -26.8 }],
+      puddles: [{ x: -30, z: -9, rx: 0.9, rz: 0.6 }, { x: -48, z: -6.5, rx: 0.7, rz: 0.5 }],
+      paths: { tour: spiral },
+    };
+  }
+
   // ───────────── Sol, falaise, mer ─────────────
-  b.box(-80, -1, -28, 80, 0, 60, C.cobble);
+  // (le sol est découpé pour laisser passer le canal du quartier ouest)
+  b.box(-80, -1, -28, -40, 0, 18, C.cobble);
+  b.box(-36, -1, -28, 80, 0, 18, C.cobble);
+  b.box(-80, -1, 18, 80, 0, 60, C.cobble);
   b.box(-80, -14, -28.6, 80, 0, -28, C.cliff);
   b.deco(-400, -11.5, -700, 400, -11.25, -28.6, C.sea);
   // pavés plus sombres (rues)
@@ -1019,7 +1242,16 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     }
   }
   const walls = [C.ochre, C.cream, C.rose, C.blue, C.sage];
-  row('z', -22, -16, -27.6, 18, 'E', walls);
+  row('z', -22, -16, -27.6, -8.2, 'E', walls);
+  row('z', -22, -16, -5.6, 18, 'E', walls);
+  // Porte du Canal : passage sous une maison-pont, vers le quartier ouest
+  b.box(-22, 3.0, -8.2, -16, 7.4, -5.6, C.ochre);
+  b.deco(-22.1, 2.8, -8.3, -15.9, 3.0, -5.5, C.trim);
+  b.shape(makePrism(3.2, 1.3, 6.4), -19, 7.4, -6.9, C.roof, [0, 0, 0]);
+  for (const xf of [-22.05, -15.95]) b.deco(xf - 0.03, 4.4, -7.2, xf + 0.03, 5.3, -6.6, C.glassLit);
+  // Bords du quartier des Canaux
+  row('z', -66, -60, -27.6, 18, 'E', walls);
+  row('x', 18, 24, -60, -23, 'N', walls);
   row('z', 16, 22, -27.6, 18, 'W', walls);
   row('x', 12, 18, -16, -2.2, 'N', walls);
   row('x', 12, 18, 2.2, 16, 'N', walls);
@@ -1034,7 +1266,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
   for (let i = 0; i < 70; i++) {
     const side = i % 3;
     let x: number, z: number;
-    if (side === 0) { x = -26 - rng() * 40; z = -26 + rng() * 80; }
+    if (side === 0) { x = -68 - rng() * 30; z = -26 + rng() * 80; }
     else if (side === 1) { x = 26 + rng() * 40; z = -26 + rng() * 80; }
     else { x = -50 + rng() * 100; z = 96 + rng() * 30; }
     const w = 3 + rng() * 4, d = 3 + rng() * 4, h = 5 + rng() * 9;
@@ -1233,6 +1465,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
 
   const port = buildPort();
   const hill = buildColline();
+  const canal = buildCanaux();
 
   // Murs de brume (retirés quand la lanterne correspondante est rallumée)
   const fogs: FogDef[] = [
@@ -1241,6 +1474,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
     { id: 'fog3', x0: -3.7, x1: 3.7, z0: -25.7, z1: -18.3 },
     ...port.fogs,
     ...hill.fogs,
+    ...canal.fogs,
   ];
   for (const f of fogs) b.collider(f.x0, f.y ?? 0, f.z0, f.x1, (f.y ?? 0) + 40, f.z1, { cam: false, tag: f.id });
 
@@ -1254,6 +1488,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { id: 'l4', subject: 'mixte', title: 'Grande Lanterne de l\'Horloge', x: 0, y: 11.7, z: -22, opens: 'fog4' },
       ...port.lanterns,
       ...hill.lanterns,
+      ...canal.lanterns,
     ],
     croquettes: [
       [0.95, 0.5, 0.95], [0, 1.41, 0], [-4.2, 0.8, 3], [-4.4, 2.5, -0.3], [-4.5, 3.4, -3.5], [-6, 4.4, 4.5],
@@ -1262,6 +1497,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       [4.5, 2.2, -12.5], [0, 0, -15.8], [L[3].x, L[3].top, L[3].z], [L[8].x, L[8].top, L[8].z], [6.5, 0, -26.6], [1.3, 11.7, -20.7], [6.62, 3.3, -24.5], [11, 4.0, -20.5],
       ...port.croquettes,
       ...hill.croquettes,
+      ...canal.croquettes,
     ].map(([x, y, z], i) => ({ id: `c${i + 1}`, x, y: y + 0.32, z })),
     accessories: [
       { id: 'echarpe', x: 14, y: 0.25, z: -1.5 },
@@ -1269,6 +1505,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { id: 'noeud', x: -10.6, y: 0, z: -26.8 },
       ...port.accessories,
       ...hill.accessories,
+      ...canal.accessories,
     ],
     hints: [
       { id: 'h-crates', x: -4, y: 0, z: 3.5, r: 2.6, text: 'Saute sur les caisses, puis sur l\'auvent rayé : c\'est le chemin vers le toit !', needUnlit: 'l1' },
@@ -1281,6 +1518,7 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { id: 'h-tower', x: -2.6, y: 0, z: -17.9, r: 2.6, text: 'Les corniches font le tour de la tour. Grimpe en spirale jusqu\'en haut !', needLit: 'l3', needUnlit: 'l4' },
       ...port.hints,
       ...hill.hints,
+      ...canal.hints,
     ],
     lamps,
     fogs,
@@ -1294,14 +1532,16 @@ export function buildLevel(b: WorldBuilder): LevelDefs {
       { text: 'Escalier du Port', x: -13.27, y: 1.15, z: -27.56, rotY: 0, w: 1.3, h: 0.34, color: '#2f5fa8', zone: -1 },
       ...port.signs,
       ...hill.signs,
+      ...canal.signs,
     ],
     puddles: [
       { x: 1.2, z: 4.2, rx: 0.9, rz: 0.6 }, { x: -1.8, z: -3.8, rx: 0.7, rz: 1.1 }, { x: 2.5, z: -8.2, rx: 1.2, rz: 0.7 },
       { x: -2.4, z: -13.6, rx: 0.8, rz: 0.6 }, { x: 4.2, z: -23.6, rx: 1.0, rz: 0.8 }, { x: -6.5, z: 2.6, rx: 0.6, rz: 0.9 },
       ...port.puddles,
       ...hill.puddles,
+      ...canal.puddles,
     ],
-    paths: { escalier: port.steps, phare: port.spiral, ...hill.paths },
+    paths: { escalier: port.steps, phare: port.spiral, ...hill.paths, ...canal.paths },
     windmills: hill.windmills,
   };
 }

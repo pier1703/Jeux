@@ -15,20 +15,23 @@ import { buildLevel, type LevelDefs } from './world/level';
 import { Collectible, Dust, Fireworks, FogWall, Lantern, Lumo, Sign, glowTexture, makePuddles, makeWindmillSails, patchSaturation, worldSat } from './world/props';
 
 type State = 'title' | 'naming' | 'play' | 'pause' | 'exo' | 'break' | 'parent';
-const LANTERN_COUNT = 12;
+const LANTERN_COUNT = 16;
 const TOWN_LANTERNS = ['l1', 'l2', 'l3', 'l4'];
 const PORT_LANTERNS = ['l5', 'l6', 'l7', 'l8'];
 const HILL_LANTERNS = ['l9', 'l10', 'l11', 'l12'];
+const CANAL_LANTERNS = ['l13', 'l14', 'l15', 'l16'];
 
 /** Les quartiers de la carte (voyage rapide). */
 const DISTRICTS = [
   { id: 'colline', icon: '🌻', name: 'La Colline aux Jardins', lanterns: HILL_LANTERNS, need: 'l8', needText: 'Rallume le Grand Phare pour ouvrir la Porte des Jardins.', spawn: [0, 0, 20] as [number, number, number], yaw: Math.PI },
   { id: 'ville', icon: '🏘️', name: 'La Ville', lanterns: TOWN_LANTERNS, need: null, needText: '', spawn: [0, 0, 6] as [number, number, number], yaw: 0 },
+  { id: 'canaux', icon: '⛵', name: 'Le Quartier des Canaux', lanterns: CANAL_LANTERNS, need: 'l12', needText: 'Rallume la Lanterne des Étoiles pour ouvrir la Porte du Canal.', spawn: [-25, 0, -6.9] as [number, number, number], yaw: Math.PI / 2 },
   { id: 'port', icon: '⚓', name: 'Le Port et les Quais', lanterns: PORT_LANTERNS, need: 'l4', needText: 'Rallume la Tour de l\'Horloge pour ouvrir l\'escalier du port.', spawn: [6.6, -10, -31] as [number, number, number], yaw: 0 },
 ];
 /** Quartier d'un point du monde. */
-export function districtAt(_x: number, y: number, z: number): string {
+export function districtAt(x: number, y: number, z: number): string {
   if (y < -4 || z < -29) return 'port';
+  if (x < -22.5 && z < 18) return 'canaux';
   return z > 18.3 ? 'colline' : 'ville';
 }
 
@@ -60,6 +63,15 @@ const HILL_MOOD = [
   { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
 ];
 
+/** Les canaux : brume verdâtre au départ, lumière dorée à la fin. */
+const CANAL_MOOD = [
+  { sat: 0.44, near: 8, far: 70, fog: '#a3aeb0' },
+  { sat: 0.58, near: 12, far: 95, fog: '#b0b0a8' },
+  { sat: 0.72, near: 18, far: 125, fog: '#c3b0a0' },
+  { sat: 0.87, near: 28, far: 170, fog: '#d5ae98' },
+  { sat: 1.0, near: 60, far: 520, fog: '#e7b493' },
+];
+
 const OBJECTIVES = [
   'Rallume la Lanterne des Mots, sur le toit de la maison ouest.',
   'Trouve la Lanterne des Nombres dans la Cour des Horlogers.',
@@ -73,6 +85,10 @@ const OBJECTIVES = [
   'Monte au verger : les meules de foin mènent à la galerie du moulin.',
   'Sur la terrasse de l\'aqueduc, grimpe les vieilles pierres et suis le canal jusqu\'au château d\'eau.',
   'Tout en haut de la colline, escalade l\'Observatoire jusqu\'à son dôme.',
+  'En ville, passe la Porte du Canal (à l\'ouest de la place) et grimpe sur le Marché couvert.',
+  'Traverse le pont du canal et monte sur le toit de la maison de l\'éclusier.',
+  'Au nord de l\'écluse, saute de toit en toit jusqu\'à la Bibliothèque.',
+  'Entre dans la cour de la Tour d\'amarrage et monte jusqu\'à la montgolfière.',
   'Lumibrume brille de nouveau ! Cherche les croquettes et les secrets.',
 ];
 
@@ -709,6 +725,7 @@ export class Game {
     const lit = (ids: string[]) => ids.filter((id) => this.save.lanterns.includes(id)).length;
     const d = districtAt(p.x, p.y, p.z);
     if (d === 'port') return PORT_MOOD[lit(PORT_LANTERNS)];
+    if (d === 'canaux') return CANAL_MOOD[lit(CANAL_LANTERNS)];
     return d === 'colline' ? HILL_MOOD[lit(HILL_LANTERNS)] : MOOD[lit(TOWN_LANTERNS)];
   }
 
@@ -814,17 +831,33 @@ export class Game {
       this.say('Well done ! L\'eau coule de nouveau dans l\'aqueduc.');
       this.say('Dernier escalier, à l\'est : l\'Observatoire et la Lanterne des Étoiles, tout en haut de la colline !');
     } else if (l.def.id === 'l12') {
-      this.say(`Toutes les lanternes de Lumibrume brillent, ${n} ! Regarde le ciel !`);
-      this.say('Tu as chassé la brume de la ville, du port et de la colline. Voici la Cape étoilée, digne d\'un vrai héros.');
+      this.say(`La colline brille de mille feux, ${n} ! Regarde le ciel !`);
+      this.say('Voici la Cape étoilée, digne d\'un vrai héros.');
       this.gift('cape');
-      this.celebrate();
+      this.celebrate(new THREE.Vector3(0, 0, 20));
+      this.say('Oh… Là-bas, à l\'ouest de la place, la brume quitte la Porte du Canal. Un dernier quartier nous attend !');
+    } else if (l.def.id === 'l13') {
+      this.say('Le marché s\'illumine ! Les marchands vont pouvoir revenir.');
+      this.say('La brume a quitté le pont. De l\'autre côté du canal, l\'écluse est encore dans le noir.');
+    } else if (l.def.id === 'l14') {
+      this.say('Bien calculé ! L\'écluse fonctionne de nouveau, la roue à aubes peut tourner.');
+      this.say('Au nord, les toits montent comme un escalier jusqu\'à la Bibliothèque. Prêt à sauter ?');
+    } else if (l.def.id === 'l15') {
+      this.say('Great job ! Les livres de la Bibliothèque brillent dans la nuit.');
+      this.say('La cour de la Tour d\'amarrage est ouverte. Tout en haut, une montgolfière attend sa lanterne !');
+    } else if (l.def.id === 'l16') {
+      this.say(`Toutes les lanternes de Lumibrume brillent, ${n} ! La ville entière est sauvée !`);
+      this.say('Tu as chassé la brume de la ville, du port, de la colline et des canaux. Voici des lunettes d\'aviateur, pour un chat qui voit de très haut !');
+      this.gift('lunettes');
+      this.celebrate(new THREE.Vector3(-30, 0, -20));
+      this.say('Il reste peut-être des croquettes et des secrets cachés… La carte du menu pause t\'emmène dans chaque quartier.');
     }
     this.persist();
   }
 
   /** Feu d'artifice au-dessus de la colline. */
-  private celebrate(): void {
-    this.fireworks.start(new THREE.Vector3(0, 0, 20), 14);
+  private celebrate(center: THREE.Vector3): void {
+    this.fireworks.start(center, 14);
   }
 
   private gift(id: string): void {
@@ -911,7 +944,8 @@ export class Game {
     if (wasGround && !this.body.onGround && this.body.vel.y > 3) sfx.jump();
     if (!wasGround && this.body.onGround && vyBefore < -3) sfx.land(-vyBefore);
     const p = this.body.pos;
-    if (p.y < -11.1) {
+    const inCanal = p.y < -0.7 && p.x < -35.9 && p.x > -40.1 && p.z > -28 && p.z < 18;
+    if (p.y < -11.1 || inCanal) {
       // tombé à l'eau : retour au dernier sol sûr
       [p.x, p.y, p.z] = this.lastGround;
       this.body.vel = { x: 0, y: 0, z: 0 };

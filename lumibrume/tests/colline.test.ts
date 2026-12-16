@@ -83,9 +83,9 @@ describe('parcours de la Colline aux Jardins', () => {
     route([[-3, 9, 61], ...planks, [2.5, 14.8, 64.5], [1.9, 15.6, 65.1], [1.3, 16.4, 65.7], [0.7, 17.2, 66.3]]);
     expect(tiers.length).toBe(4);
   });
-  it('douze lanternes : trois tours des matières', () => {
-    expect(defs.lanterns.map((l) => l.subject)).toEqual(['francais', 'maths', 'anglais', 'mixte', 'francais', 'maths', 'anglais', 'mixte', 'francais', 'maths', 'anglais', 'mixte']);
-    expect(new Set(defs.lanterns.map((l) => l.id)).size).toBe(12);
+  it('les lanternes de la colline reprennent le tour des matières', () => {
+    expect(defs.lanterns.slice(8, 12).map((l) => l.subject)).toEqual(['francais', 'maths', 'anglais', 'mixte']);
+    expect(new Set(defs.lanterns.map((l) => l.id)).size).toBe(defs.lanterns.length);
   });
   it('les brumes de la colline bloquent bien les escaliers', () => {
     const fogBoxes = builder.boxes.filter((b) => b.tag?.startsWith('fog'));

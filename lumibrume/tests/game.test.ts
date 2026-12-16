@@ -42,7 +42,7 @@ describe('questions', () => {
   });
 
   it('privilégie les notions ratées', () => {
-    const stats = { 'Homophones': { ok: 0, ko: 20 }, 'Conjugaison': { ok: 20, ko: 0 }, 'Accords': { ok: 20, ko: 0 }, 'Grammaire': { ok: 20, ko: 0 }, 'Vocabulaire': { ok: 20, ko: 0 } };
+    const stats = { 'Homophones': { ok: 0, ko: 20 }, 'Conjugaison': { ok: 20, ko: 0 }, 'Accords': { ok: 20, ko: 0 }, 'Grammaire': { ok: 20, ko: 0 }, 'Vocabulaire': { ok: 20, ko: 0 }, 'Orthographe': { ok: 20, ko: 0 } };
     let homophones = 0;
     for (let i = 0; i < 400; i++) if (pickQuestion('francais', stats, []).notion === 'Homophones') homophones++;
     expect(homophones / 400).toBeGreaterThan(0.35);
